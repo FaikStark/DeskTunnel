@@ -1,0 +1,27 @@
+{
+  "name": "desktunnel",
+  "version": "0.1.0",
+  "description": "DeskTunnel: şehirler arası uzak masaüstü",
+  "main": "src/main.js",
+  "author": "FaikStark",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run.js",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "dev.faikstark.desktunnel",
+    "productName": "DeskTunnel",
+    "directories": { "output": "dist" },
+    "files": ["src/**/*", "assets/**/*", "package.json"],
+    "forceCodeSigning": false,
+    "win": { "icon": "assets/icon.ico", "target": ["portable"] },
+    "portable": { "artifactName": "DeskTunnel.exe" }
+  }
+}

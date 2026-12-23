@@ -1,0 +1,31 @@
+name: Windows
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bağımlılıkları kur
+        run: npm install --no-audit --no-fund
+      - name: Testler
+        run: node test/run.js
+      - name: Derle (tek exe)
+        run: npx electron-builder --win portable --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeskTunnel
+          path: dist/DeskTunnel.exe
+      - name: Releases'e yükle
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete windows --cleanup-tag -y || true
+          gh release create windows dist/DeskTunnel.exe --title "DeskTunnel - Windows" --notes "En son Windows derlemesi. Tek dosya: indir ve çalıştır." --latest=false --target "$GITHUB_SHA"
