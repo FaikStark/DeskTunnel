@@ -35,7 +35,7 @@ public class ViewerActivity extends Activity {
     private VideoTrack remote;
     private SurfaceViewRenderer video;
     private LinearLayout bar, status;
-    private boolean connected, control = true, android, sent, over;
+    private boolean connected, control = true, phoneTarget, sent, over;
 
     // PC'ye dokunma çevirisi
     private float startX, startY, lastY;
@@ -149,7 +149,7 @@ public class ViewerActivity extends Activity {
                 dc = channel;
                 Rtc.listen(channel, null, m -> {
                     if (m.optString("t").equals("hello")) {
-                        android = m.optString("platform").equals("android");
+                        phoneTarget = m.optString("platform").equals("android");
                         if (bar != null) toolbar();
                     }
                 });
@@ -249,7 +249,7 @@ public class ViewerActivity extends Activity {
         c[0] = tool(row, control ? "Kontrol: açık" : "Kontrol: kapalı", () -> { control = !control; c[0].setText(control ? "Kontrol: açık" : "Kontrol: kapalı"); });
         tool(row, "⌫", () -> special("backspace", 8));
         tool(row, "Enter", () -> special("enter", 13));
-        if (android) {
+        if (phoneTarget) {
             tool(row, "◀ Geri", () -> special("back", 27));
             tool(row, "● Ana", () -> special("home", 0));
             tool(row, "■ Uygulamalar", () -> special("recents", 0));
@@ -302,7 +302,7 @@ public class ViewerActivity extends Activity {
     }
 
     private void special(String name, int code) {
-        if (android) {
+        if (phoneTarget) {
             JSONObject m = msg("key");
             put(m, "k", name);
             send(m);
@@ -327,7 +327,7 @@ public class ViewerActivity extends Activity {
     private boolean touch(View v, MotionEvent e) {
         int action = e.getActionMasked();
         if (video.getWidth() == 0) return true;
-        if (android) {
+        if (phoneTarget) {
             // Telefon hedefi: dokunuş olduğu gibi iletilir; süreyi karşı taraf ölçer
             if (action == MotionEvent.ACTION_DOWN) { move(e.getX(), e.getY()); mouse("md", 0); }
             else if (action == MotionEvent.ACTION_MOVE) move(e.getX(), e.getY());
