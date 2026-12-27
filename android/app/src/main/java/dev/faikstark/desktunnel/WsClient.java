@@ -79,8 +79,13 @@ final class WsClient implements Signal {
             }
             if (!head.toString().startsWith("HTTP/1.1 101")) throw new IOException("Sunucu WebSocket kabul etmedi");
             listener.open();
+            // Büyük mesajlar parçalara bölünebilir (ntfy.sh 1024 bayttan sonra böler): FIN gelene kadar biriktirilir
+            java.io.ByteArrayOutputStream whole = new java.io.ByteArrayOutputStream();
+            boolean text = false;
             while (!shut) {
-                int op = in.readUnsignedByte() & 0x0f;
+                int first = in.readUnsignedByte();
+                int op = first & 0x0f;
+                boolean fin = (first & 0x80) != 0;
                 long len = in.readUnsignedByte() & 0x7f;
                 if (len == 126) len = in.readUnsignedShort();
                 else if (len == 127) len = in.readLong();
@@ -89,7 +94,15 @@ final class WsClient implements Signal {
                 in.readFully(data);
                 if (op == 8) break;
                 if (op == 9) frame(0x8a, data);
-                if (op == 1) listener.message(new String(data, StandardCharsets.UTF_8));
+                if (op == 1) { whole.reset(); text = true; }
+                if (op == 1 || (op == 0 && text)) {
+                    if (whole.size() + data.length > MAX) throw new IOException("mesaj çok büyük");
+                    whole.write(data);
+                    if (fin) {
+                        text = false;
+                        listener.message(new String(whole.toByteArray(), StandardCharsets.UTF_8));
+                    }
+                }
             }
         } catch (Exception e) {
             reason = "Sunucuya bağlanılamadı: " + url;

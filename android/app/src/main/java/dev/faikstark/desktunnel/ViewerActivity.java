@@ -164,7 +164,13 @@ public class ViewerActivity extends Activity {
         root.setFitsSystemWindows(true);
         FrameLayout stage = new FrameLayout(this);
         video = new SurfaceViewRenderer(this);
-        video.init(Rtc.egl().getEglBaseContext(), null);
+        video.init(Rtc.egl().getEglBaseContext(), new RendererCommon.RendererEvents() {
+            @Override public void onFirstFrameRendered() { Rtc.log("görüntü geldi"); }
+            @Override public void onFrameResolutionChanged(int w, int h, int rotation) {
+                Rtc.log("görüntü boyutu " + w + "x" + h);
+                Rtc.MAIN.post(() -> { if (video != null) video.requestLayout(); });
+            }
+        });
         video.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT);
         video.setEnableHardwareScaler(false);
         stage.addView(video, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));

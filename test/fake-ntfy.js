@@ -5,7 +5,13 @@ const crypto = require('crypto');
 
 module.exports = () => {
   const subs = new Map();
-  const frame = (o) => { const p = Buffer.from(JSON.stringify(o)); const h = p.length < 126 ? Buffer.from([0x81, p.length]) : Buffer.from([0x81, 126, p.length >> 8, p.length & 255]); return Buffer.concat([h, p]); };
+  // ntfy.sh gibi: 1024 bayttan büyük mesaj parçalara bölünür
+  const part = (first, p) => Buffer.concat([p.length < 126 ? Buffer.from([first, p.length]) : Buffer.from([first, 126, p.length >> 8, p.length & 255]), p]);
+  const frame = (o) => {
+    const p = Buffer.from(JSON.stringify(o)); const out = [];
+    for (let i = 0; i < p.length; i += 1024) out.push(part((i + 1024 >= p.length ? 0x80 : 0) | (i ? 0 : 1), p.subarray(i, i + 1024)));
+    return Buffer.concat(out);
+  };
   const sockets = new Set();
   const server = http.createServer((req, res) => {
     let body = '';

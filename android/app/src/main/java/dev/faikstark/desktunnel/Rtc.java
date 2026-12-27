@@ -57,7 +57,7 @@ final class Rtc {
         @Override public void onIceGatheringChange(PeerConnection.IceGatheringState s) {
             if (s == PeerConnection.IceGatheringState.COMPLETE) MAIN.post(this::gathered);
         }
-        @Override public void onIceCandidate(IceCandidate c) { log("aday " + c.sdp); }
+        @Override public void onIceCandidate(IceCandidate c) { }
         @Override public void onIceCandidatesRemoved(IceCandidate[] c) { }
         @Override public void onAddStream(MediaStream s) { }
         @Override public void onRemoveStream(MediaStream s) { }

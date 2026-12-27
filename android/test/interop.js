@@ -29,6 +29,20 @@ const java = (...a) => execFileSync('java', ['-Dstdout.encoding=UTF-8', '-cp', o
   assert.strictEqual(got[0][0], 'J'); assert.strictEqual(got[0][1].toString(), '{"t":"hello"}');
   assert.strictEqual(got[1][0], 'V'); assert.strictEqual(got[1][1].length, 70000); assert.strictEqual(got[1][1][69999], 7);
 
+  // parçalı gelen büyük mesaj eksiksiz birleşmeli
+  const ntfy = require('../../test/fake-ntfy')();
+  const base = await ntfy.listen();
+  const long = 'ğ'.repeat(3000);
+  const recv = spawn('java', ['-Dstdout.encoding=UTF-8', '-cp', out, 'dev.faikstark.desktunnel.InteropMain', 'recv', base.replace('http', 'ws') + '/konu/ws']);
+  let first = ''; recv.stdout.on('data', (d) => { first += d; });
+  await new Promise((r) => recv.on('exit', r));
+  assert(first.includes('"open"'), first);
+  const recv2 = spawn('java', ['-Dstdout.encoding=UTF-8', '-cp', out, 'dev.faikstark.desktunnel.InteropMain', 'recvbig', base.replace('http', 'ws') + '/buyuk/ws']);
+  let got2 = ''; recv2.stdout.on('data', (d) => { got2 += d; if (got2.includes('open') && !recv2.sent) { recv2.sent = true; fetch(base + '/buyuk', { method: 'POST', body: long }); } });
+  await new Promise((r) => recv2.on('exit', r));
+  assert(got2.includes(long), 'parçalı mesaj birleşmedi: ' + got2.length);
+  ntfy.close();
+
   const srv = createServer(); const port = await srv.listen(0, '127.0.0.1');
   const child = spawn('java', ['-Dstdout.encoding=UTF-8', '-cp', out, 'dev.faikstark.desktunnel.InteropMain', 'ws', '127.0.0.1:' + port]);
   let log = ''; let viewer = null;

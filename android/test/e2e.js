@@ -78,12 +78,16 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
     // Ayrı görev: izleyici arkada çalışmaya devam ederken paylaşan ekranı öne gelir
     sh(`am start -n ${PKG}/.MainActivity -f 0x18000000`);
     await tap(/^İzin ver$/i);
-    await wait(25000);
+    await wait(12000);
+    // izleyici görevine geri dön ki görüntüyü çizsin
+    sh('input keyevent KEYCODE_APP_SWITCH'); await wait(1500);
+    sh('input keyevent KEYCODE_APP_SWITCH'); await wait(12000);
     const log = adb('logcat', '-d', '-s', 'DeskTunnel:I');
     fs.writeFileSync('e2e-out/baglanti.txt', log);
     console.log(log.replace(/^.*DeskTunnel: /gm, 'LOG ').split('\n').filter((l) => !/aday/.test(l)).join('\n'));
     shot('2b-telefondan-telefona');
     assert(/ICE CONNECTED/.test(log), 'telefondan telefona bağlanamadı');
+    assert(/görüntü geldi/.test(log), 'bağlandı ama görüntü çizilmedi');
     console.log('TAMAM telefondan telefona bağlantı');
 
     // 2) USB modu

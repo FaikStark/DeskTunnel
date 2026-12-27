@@ -20,6 +20,22 @@ public class InteropMain {
             big[0] = 1; big[69999] = 7;
             Frames.write(o, Frames.VIDEO, big);
             System.out.println(Base64.getEncoder().encodeToString(o.toByteArray()));
+        } else if (args[0].equals("recvbig")) {
+            LinkedBlockingQueue<String> q = new LinkedBlockingQueue<>();
+            new WsClient(args[1], new WsClient.Listener() {
+                public void open() { }
+                public void message(String t) { q.add(t); }
+                public void closed(String r) { }
+            });
+            for (int i = 0; i < 2; i++) { System.out.println(q.poll(8, TimeUnit.SECONDS)); System.out.flush(); }
+        } else if (args[0].equals("recv")) {
+            LinkedBlockingQueue<String> q = new LinkedBlockingQueue<>();
+            new WsClient(args[1], new WsClient.Listener() {
+                public void open() { }
+                public void message(String t) { q.add(t); }
+                public void closed(String r) { }
+            });
+            System.out.println(q.poll(8, TimeUnit.SECONDS));
         } else {
             LinkedBlockingQueue<String> q = new LinkedBlockingQueue<>();
             WsClient ws = new WsClient(WsClient.url(args[1]), new WsClient.Listener() {
