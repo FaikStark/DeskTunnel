@@ -8,7 +8,7 @@
 
 ---
 
-## İndir (0.2.0)
+## İndir (0.3.0)
 
 | Cihaz | İndir |
 |---|---|
@@ -19,7 +19,7 @@ Windows "bilinmeyen yayıncı" uyarısı verebilir: "Daha fazla bilgi → Yine d
 
 ## Kim kimi yönetebilir?
 
-| Yön | Kod ile | Sunucu ile | USB kablo |
+| Yön | 10 haneli kod | Sunucu ile | USB kablo |
 |---|---|---|---|
 | PC → PC | ✓ | ✓ | |
 | PC → Telefon | ✓ | ✓ | ✓ (internetsiz) |
@@ -52,15 +52,15 @@ Ekran görüntüsü ve kontrol, iki bilgisayar arasında WebRTC ile **şifreli v
 
 ### Bağlanma yöntemleri (ikisi de ücretsiz)
 
-1. **Kod ile (sunucusuz).** Paylaşan bir kod üretir, bağlanan kişiye mesajla gönderir. Bağlanan cevap kodunu üretir, geri gönderir. Hiçbir sunucu gerekmez.
-2. **Sunucu ile.** Sunucu modunu çalıştıran bir bilgisayar adresini verir. Paylaşan bir oda kodu açar, bağlanan o kodla girer. Paylaşan her bağlantıyı onaylar.
+1. **10 haneli kod ile.** Paylaşan cihaz bir kod gösterir, bağlanan yazar, paylaşan **İzin ver** der. İnternet gerekir: iki taraf ücretsiz [ntfy.sh](https://ntfy.sh) servisi üzerinden tanışır. Mesajlar koddan türetilen anahtarla şifrelenir; ekran görüntüsü bu servisten geçmez.
+2. **Kendi sunucunla.** Sunucu modunu çalıştıran bilgisayarın adresi ve oda kodu kullanılır. Aynı ağda internetsiz çalışır.
 
 > **Sınırlar:** Doğrudan bağlantı her ağda kurulamaz (bazı okul, şirket ve mobil veri ağları engeller). Bu durumda sunucu yöntemini ya da bir VPN kullan. Farklı şehirden sunucuya bağlanmak için sunucu bilgisayarın modeminde port yönlendirme gerekebilir.
 
 ## Güvenlik
 
 - Sunucu adresi, parola ve anahtar koda yazılmaz. Adresi uygulamada sen girersin.
-- Sunucu yönteminde paylaşan her bağlantıyı **onaylar**. Kod yönteminde kodu sen verirsin.
+- Her iki yöntemde de paylaşan bağlantıyı **onaylar**.
 - Paylaşırken ekranın üstünde kırmızı bir uyarı çubuğu görünür, tek tuşla kesebilirsin.
 - Kontrolü kapatıp yalnızca izlemeye izin verebilirsin.
 - Yalnızca kendi bilgisayarında ya da sahibinin izniyle kullan.

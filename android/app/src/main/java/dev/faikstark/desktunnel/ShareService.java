@@ -48,7 +48,7 @@ public class ShareService extends Service {
     private VideoTrack track;
     private SurfaceTextureHelper helper;
     private Surface surface;
-    private WsClient ws;
+    private Signal ws;
     private UsbServer usb;
     private boolean connected, sent;
     private DisplayManager.DisplayListener rotation;
@@ -60,19 +60,12 @@ public class ShareService extends Service {
         if (self != null) self.finish(why);
     }
 
-    static void answer(String code) {
-        if (self == null || self.pc == null) throw new IllegalStateException("Paylaşım açık değil");
-        ShareService s = self;
-        s.pc.setRemoteDescription(Rtc.sdp(null, () -> { state.status = "Bağlanıyor…"; changed(); },
-                e -> { state.status = "Cevap kodu uygulanamadı: " + e; changed(); }), Rtc.parse(Codec.decode(code), "answer"));
-    }
-
     static void decide(boolean allow) {
         ShareService s = self;
         if (s == null || s.ws == null || state.peer == null) return;
         state.peer = null;
         if (allow) {
-            s.offer(true);
+            s.offer();
             state.status = "Bağlanıyor…";
         } else {
             s.ws.send("{\"t\":\"deny\"}");
@@ -112,7 +105,7 @@ public class ShareService extends Service {
             screen = new Screen(this, p);
             if ("usb".equals(state.mode)) startUsb();
             else if ("server".equals(state.mode)) startServer(i.getStringExtra("addr"));
-            else { startCapture(); offer(false); }
+            else startCode();
         } catch (Exception e) {
             finish("Paylaşım başlatılamadı: " + e.getMessage());
         }
@@ -151,11 +144,11 @@ public class ShareService extends Service {
         screen.attach(surface, shownW, shownH);
     }
 
-    private void offer(boolean overServer) {
+    private void offer() {
         connected = false;
         sent = false;
         PeerConnection made = Rtc.peer(this, new Rtc.Obs() {
-            @Override void gathered() { publish(overServer); }
+            @Override void gathered() { publish(); }
             @Override void state(PeerConnection.PeerConnectionState s) { onState(s); }
         });
         pc = made;
@@ -175,7 +168,7 @@ public class ShareService extends Service {
             if (control && ControlService.instance != null) ControlService.instance.handle(m);
         });
         made.createOffer(Rtc.sdp(d -> made.setLocalDescription(Rtc.sdp(null,
-                () -> Rtc.MAIN.postDelayed(() -> { if (pc == made) publish(overServer); }, 6000),
+                () -> Rtc.MAIN.postDelayed(() -> { if (pc == made) publish(); }, 6000),
                 this::finish), d), null, this::finish), new org.webrtc.MediaConstraints());
     }
 
@@ -187,17 +180,10 @@ public class ShareService extends Service {
         }
     }
 
-    private void publish(boolean overServer) {
+    private void publish() {
         if (sent || pc == null || pc.getLocalDescription() == null) return;
         sent = true;
-        String json = Rtc.json(pc.getLocalDescription());
-        if (overServer) {
-            if (ws != null) ws.send("{\"t\":\"sig\",\"data\":" + json + "}");
-        } else {
-            state.code = Codec.encode(json);
-            state.status = "Kodu gönder, sonra cevap kodunu yapıştır";
-        }
-        changed();
+        if (ws != null) ws.send("{\"t\":\"sig\",\"data\":" + Rtc.json(pc.getLocalDescription()) + "}");
     }
 
     private void onState(PeerConnection.PeerConnectionState s) {
@@ -219,18 +205,32 @@ public class ShareService extends Service {
         }
     }
 
-    // ---- aracı sunucu ----
+    // ---- tanışma: kod ile ya da kendi sunucunla ----
+    private void startCode() {
+        startCapture();
+        state.code = Seal.newCode();
+        state.status = "Hazırlanıyor…";
+        ws = new Link(state.code, true, listener());
+    }
+
     private void startServer(String addr) {
         String url = WsClient.url(addr);
         startCapture();
         state.status = "Sunucuya bağlanılıyor…";
-        ws = new WsClient(url, new WsClient.Listener() {
+        ws = new WsClient(url, listener());
+    }
+
+    private WsClient.Listener listener() {
+        return new WsClient.Listener() {
             @Override public void open() {
-                Rtc.MAIN.post(() -> { if (ws != null) ws.send("{\"t\":\"join\",\"room\":\"" + state.room + "\",\"role\":\"host\"}"); });
+                Rtc.MAIN.post(() -> {
+                    String room = state.mode.equals("code") ? state.code : state.room;
+                    if (ws != null) ws.send("{\"t\":\"join\",\"room\":\"" + room + "\",\"role\":\"host\"}");
+                });
             }
             @Override public void message(String t) { Rtc.MAIN.post(() -> serverMessage(t)); }
             @Override public void closed(String reason) { Rtc.MAIN.post(() -> { if (self == ShareService.this && !connected) finish(reason); }); }
-        });
+        };
     }
 
     private void serverMessage(String text) {

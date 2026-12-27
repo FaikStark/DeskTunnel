@@ -105,7 +105,7 @@ public class MainActivity extends Activity {
         controlRow(l);
         CheckBox control = Ui.add(l, Ui.check(this, "Karşı taraf kontrol edebilsin", true));
         CheckBox low = Ui.add(l, Ui.check(this, "Az internet modu (daha az veri, daha düşük kalite)", false));
-        Ui.add(l, Ui.button(this, "Kod ile paylaş (sunucusuz)", true, () -> request("code", control.isChecked(), low.isChecked(), "", "")));
+        Ui.add(l, Ui.button(this, "10 haneli kodla paylaş", true, () -> request("code", control.isChecked(), low.isChecked(), "", "")));
         Ui.add(l, Ui.text(this, "ya da sunucu ile:", 13, Ui.MUTED));
         EditText addr = Ui.add(l, Ui.field(this, "Sunucu adresi (örn. 192.168.1.20:8765)", 1));
         EditText room = Ui.add(l, Ui.field(this, "Oda kodu", 1));
@@ -168,17 +168,9 @@ public class MainActivity extends Activity {
         } else if (s.mode.equals("server")) {
             Ui.add(l, Ui.text(this, "Oda kodu: " + s.room, 30, Ui.TEXT));
         } else if (s.code != null && !s.status.startsWith("Bağlantı etkin")) {
-            Ui.add(l, Ui.text(this, "1) Bu kodu bağlanacak kişiye gönder:", 14, Ui.TEXT));
-            EditText own = Ui.add(l, Ui.field(this, "", 4));
-            own.setText(s.code);
-            Ui.add(l, Ui.button(this, "Kodu kopyala", false, () -> Ui.copy(this, s.code)));
-            Ui.add(l, Ui.text(this, "2) Onun gönderdiği cevap kodunu yapıştır:", 14, Ui.TEXT));
-            EditText answer = Ui.add(l, Ui.field(this, "Cevap kodu", 4));
-            Ui.add(l, Ui.button(this, "Panodan yapıştır", false, () -> answer.setText(Ui.paste(this))));
-            Ui.add(l, Ui.button(this, "Bağlan", true, () -> {
-                try { ShareService.answer(answer.getText().toString()); }
-                catch (RuntimeException e) { Ui.toast(this, e.getMessage()); }
-            }));
+            Ui.add(l, Ui.text(this, "Kodu bağlanacak kişiye söyle:", 14, Ui.TEXT));
+            Ui.add(l, Ui.text(this, s.code, 36, Ui.TEXT)).setLetterSpacing(0.15f);
+            Ui.add(l, Ui.button(this, "Kodu kopyala", true, () -> Ui.copy(this, s.code)));
         }
         if (s.mode.equals("usb")) controlRow(l);
         Ui.add(l, Ui.button(this, "Paylaşımı durdur", false, () -> ShareService.stop("Paylaşımı durdurdun.")));
@@ -201,7 +193,18 @@ public class MainActivity extends Activity {
     private void connect() {
         page = "connect";
         LinearLayout l = screenPage(true);
-        Ui.add(l, Ui.button(this, "Kod ile bağlan (sunucusuz)", true, () -> startActivity(new Intent(this, ViewerActivity.class))));
+        EditText code = Ui.add(l, Ui.field(this, "10 haneli kod", 1));
+        code.setTextSize(24);
+        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        Ui.add(l, Ui.button(this, "Panodan yapıştır", false, () -> code.setText(Ui.paste(this).trim())));
+        Ui.add(l, Ui.button(this, "Kodla bağlan", true, () -> {
+            try {
+                String c = Seal.normalize(code.getText().toString());
+                startActivity(new Intent(this, ViewerActivity.class).putExtra("code", c).putExtra("room", c).putExtra("name", Build.MODEL));
+            } catch (IllegalArgumentException e) {
+                Ui.toast(this, e.getMessage());
+            }
+        }));
         Ui.add(l, Ui.text(this, "ya da sunucu ile:", 13, Ui.MUTED));
         EditText addr = Ui.add(l, Ui.field(this, "Sunucu adresi (örn. 192.168.1.20:8765)", 1));
         EditText room = Ui.add(l, Ui.field(this, "Oda kodu", 1));

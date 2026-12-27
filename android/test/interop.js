@@ -4,18 +4,22 @@ const assert = require('assert');
 const { execFileSync, spawn } = require('child_process');
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const { createServer } = require('../../src/server');
-const Codec = require('../../src/renderer/codec');
+const Link = require('../../src/renderer/link');
 const { Parser } = require('../../src/usbproto');
 
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'dt-java-'));
 const src = path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'dev', 'faikstark', 'desktunnel');
-execFileSync('javac', ['-d', out, path.join(src, 'Codec.java'), path.join(src, 'WsClient.java'), path.join(src, 'Frames.java'), path.join(__dirname, 'dev', 'faikstark', 'desktunnel', 'InteropMain.java')]);
+execFileSync('javac', ['-d', out, path.join(src, 'Seal.java'), path.join(src, 'Signal.java'), path.join(src, 'WsClient.java'), path.join(src, 'Frames.java'), path.join(__dirname, 'dev', 'faikstark', 'desktunnel', 'InteropMain.java')]);
 const java = (...a) => execFileSync('java', ['-Dstdout.encoding=UTF-8', '-cp', out, 'dev.faikstark.desktunnel.InteropMain', ...a], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C.UTF-8' } }).trim();
 
 (async () => {
   const obj = { type: 'offer', sdp: 'v=0\r\nğüşiöç\r\n'.repeat(60) };
-  assert.deepStrictEqual(await Codec.decode(java('encode', JSON.stringify(obj))), obj);
-  assert.deepStrictEqual(JSON.parse(java('decode', await Codec.encode(obj))), obj);
+  const code = Link.newCode();
+  const keys = await Link.derive(code);
+  const [topic, sealed] = java('seal', code, Buffer.from(JSON.stringify(obj)).toString('base64')).split(/\r?\n/);
+  assert.strictEqual(topic, keys.topic);
+  assert.deepStrictEqual(await Link.open(keys.key, sealed), obj);
+  assert.deepStrictEqual(JSON.parse(Buffer.from(java('open', code, await Link.seal(keys.key, obj)), 'base64').toString()), obj);
 
   const got = [];
   const bytes = Buffer.from(java('frames'), 'base64');
@@ -37,8 +41,8 @@ const java = (...a) => execFileSync('java', ['-Dstdout.encoding=UTF-8', '-cp', o
       viewer.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'sig') { assert.strictEqual(m.data.sdp.length, 70000); viewer.send(JSON.stringify({ t: 'sig', data: { type: 'answer', sdp: 'y'.repeat(300) } })); } };
     }
   });
-  const code = await new Promise((r) => child.on('exit', r));
-  assert.strictEqual(code, 0, log);
+  const exit = await new Promise((r) => child.on('exit', r));
+  assert.strictEqual(exit, 0, log);
   assert(/got 3\d\d/.test(log), log);
   if (viewer) viewer.close();
   await srv.close();

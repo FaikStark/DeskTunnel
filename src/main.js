@@ -40,7 +40,7 @@ app.whenReady().then(() => {
     }).catch(() => cb({}));
   });
   session.defaultSession.webRequest.onHeadersReceived((d, cb) => {
-    cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; connect-src ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' blob:"] } });
+    cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; connect-src ws: wss: https://ntfy.sh; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' blob:"] } });
   });
   createWindow();
   if (smoke) runSmoke();

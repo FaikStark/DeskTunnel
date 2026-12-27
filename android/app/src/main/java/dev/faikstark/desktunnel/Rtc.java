@@ -94,8 +94,7 @@ final class Rtc {
     static SessionDescription parse(String json, String expected) {
         try {
             JSONObject o = new JSONObject(json);
-            if (!expected.equals(o.getString("type")))
-                throw new IllegalArgumentException(expected.equals("offer") ? "Bu bir cevap kodu. Paylaşanın ilk kodunu yapıştır" : "Bu bir paylaşım kodu. Karşı tarafın cevap kodunu yapıştır");
+            if (!expected.equals(o.getString("type"))) throw new IllegalArgumentException("Beklenmeyen bağlantı mesajı");
             return new SessionDescription(SessionDescription.Type.fromCanonicalForm(expected), o.getString("sdp"));
         } catch (JSONException e) {
             throw new IllegalArgumentException("Kod okunamadı");

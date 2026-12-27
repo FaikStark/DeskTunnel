@@ -17,7 +17,7 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 
 /** Aracı sunucu için küçük WebSocket istemcisi (yalnızca metin mesajları). */
-final class WsClient {
+final class WsClient implements Signal {
     interface Listener {
         void open();
         void message(String text);
@@ -99,7 +99,8 @@ final class WsClient {
         if (!wasShut) listener.closed(reason);
     }
 
-    void send(String text) {
+    @Override
+    public void send(String text) {
         frame(0x81, text.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -127,7 +128,8 @@ final class WsClient {
         });
     }
 
-    void close() {
+    @Override
+    public void close() {
         shut = true;
         writer.shutdown();
         try { if (socket != null) socket.close(); } catch (IOException ignored) { /* kapalı */ }

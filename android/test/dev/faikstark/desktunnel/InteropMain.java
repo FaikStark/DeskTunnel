@@ -8,8 +8,11 @@ import java.util.concurrent.TimeUnit;
 /** Java tarafının PC koduyla uyumunu sınamak için (test/interop.js çalıştırır). */
 public class InteropMain {
     public static void main(String[] args) throws Exception {
-        if (args[0].equals("decode")) System.out.println(Codec.decode(args[1]));
-        else if (args[0].equals("encode")) System.out.println(Codec.encode(args[1]));
+        if (args[0].equals("seal")) {
+            Seal s = new Seal(args[1]);
+            System.out.println(s.topic);
+            System.out.println(s.seal(new String(Base64.getDecoder().decode(args[2]), "UTF-8")));
+        } else if (args[0].equals("open")) System.out.println(Base64.getEncoder().encodeToString(new Seal(args[1]).open(args[2]).getBytes("UTF-8")));
         else if (args[0].equals("frames")) {
             ByteArrayOutputStream o = new ByteArrayOutputStream();
             Frames.write(o, Frames.JSON, "{\"t\":\"hello\"}".getBytes("UTF-8"));

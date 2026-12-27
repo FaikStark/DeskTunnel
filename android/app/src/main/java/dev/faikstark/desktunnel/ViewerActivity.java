@@ -1,6 +1,7 @@
 package dev.faikstark.desktunnel;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.InputType;
@@ -31,7 +32,7 @@ import org.webrtc.VideoTrack;
 public class ViewerActivity extends Activity {
     private PeerConnection pc;
     private DataChannel dc;
-    private WsClient ws;
+    private Signal ws;
     private VideoTrack remote;
     private SurfaceViewRenderer video;
     private LinearLayout bar, status;
@@ -51,9 +52,8 @@ public class ViewerActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        String addr = getIntent().getStringExtra("addr");
-        if (addr == null) byCode();
-        else byServer(addr, getIntent().getStringExtra("room"), getIntent().getStringExtra("name"));
+        Intent i = getIntent();
+        connect(i.getStringExtra("code"), i.getStringExtra("addr"), i.getStringExtra("room"), i.getStringExtra("name"));
     }
 
     private void fail(String why) {
@@ -65,33 +65,10 @@ public class ViewerActivity extends Activity {
     }
 
     // ---- bağlantı ----
-    private void byCode() {
-        LinearLayout l = Ui.page(this);
-        Ui.add(l, Ui.text(this, "1) Paylaşan kişinin kodunu yapıştır:", 15, Ui.TEXT));
-        EditText offer = Ui.add(l, Ui.field(this, "DT1.…", 4));
-        Ui.add(l, Ui.button(this, "Panodan yapıştır", false, () -> offer.setText(Ui.paste(this))));
-        LinearLayout out = new LinearLayout(this);
-        out.setOrientation(LinearLayout.VERTICAL);
-        Button[] go = new Button[1];
-        go[0] = Ui.add(l, Ui.button(this, "Cevap kodu üret", true, () -> {
-            try {
-                String json = Codec.decode(offer.getText().toString());
-                Rtc.parse(json, "offer");
-                go[0].setEnabled(false);
-                Ui.add(out, Ui.text(this, "Hazırlanıyor…", 14, Ui.MUTED));
-                makePeer(false);
-                answer(json, false, out);
-            } catch (IllegalArgumentException e) {
-                Ui.toast(this, e.getMessage());
-            }
-        }));
-        Ui.add(l, out);
-    }
-
-    private void byServer(String addr, String room, String name) {
+    private void connect(String code, String addr, String room, String name) {
         status = Ui.page(this);
-        say("Sunucuya bağlanılıyor…");
-        ws = new WsClient(WsClient.url(addr), new WsClient.Listener() {
+        say("Bağlanılıyor…");
+        WsClient.Listener listener = new WsClient.Listener() {
             @Override public void open() {
                 Rtc.MAIN.post(() -> {
                     try {
@@ -101,7 +78,8 @@ public class ViewerActivity extends Activity {
             }
             @Override public void message(String t) { Rtc.MAIN.post(() -> serverMessage(t)); }
             @Override public void closed(String reason) { Rtc.MAIN.post(() -> { if (!connected) fail(reason); }); }
-        });
+        };
+        ws = code != null ? new Link(code, false, listener) : new WsClient(WsClient.url(addr), listener);
     }
 
     private void say(String s) {
@@ -115,23 +93,23 @@ public class ViewerActivity extends Activity {
         try {
             JSONObject m = new JSONObject(text);
             String t = m.optString("t");
-            if (t.equals("joined")) say("Odaya girildi. Paylaşan kişinin onayı bekleniyor…");
+            if (t.equals("joined")) say("Paylaşan cihazda \"İzin ver\" bekleniyor…");
             else if (t.equals("error")) fail(m.optString("msg"));
             else if (t.equals("denied")) fail("Paylaşan kişi isteği reddetti.");
             else if (t.equals("gone")) fail("Paylaşan kişi ayrıldı.");
             else if (t.equals("sig") && pc == null) {
                 say("Bağlanıyor…");
-                makePeer(true);
-                answer(m.getJSONObject("data").toString(), true, null);
+                makePeer();
+                answer(m.getJSONObject("data").toString());
             }
         } catch (JSONException | IllegalArgumentException e) {
             fail("Sunucudan bozuk mesaj geldi");
         }
     }
 
-    private void makePeer(boolean overServer) {
+    private void makePeer() {
         pc = Rtc.peer(this, new Rtc.Obs() {
-            @Override void gathered() { publish(overServer); }
+            @Override void gathered() { publish(); }
             @Override void state(PeerConnection.PeerConnectionState s) {
                 if (isDestroyed()) return;
                 if (s == PeerConnection.PeerConnectionState.CONNECTED && !connected) { connected = true; remoteView(); }
@@ -157,31 +135,17 @@ public class ViewerActivity extends Activity {
         });
     }
 
-    private LinearLayout codeOut;
-
-    private void answer(String offerJson, boolean overServer, LinearLayout out) {
-        codeOut = out;
+    private void answer(String offerJson) {
         PeerConnection p = pc;
         p.setRemoteDescription(Rtc.sdp(null, () -> p.createAnswer(Rtc.sdp(d -> p.setLocalDescription(Rtc.sdp(null,
-                () -> Rtc.MAIN.postDelayed(() -> { if (!isDestroyed()) publish(overServer); }, 6000),
+                () -> Rtc.MAIN.postDelayed(() -> { if (!isDestroyed()) publish(); }, 6000),
                 this::fail), d), null, this::fail), new org.webrtc.MediaConstraints()), this::fail), Rtc.parse(offerJson, "offer"));
     }
 
-    private void publish(boolean overServer) {
+    private void publish() {
         if (sent || isDestroyed() || pc == null || pc.getLocalDescription() == null) return;
         sent = true;
-        String json = Rtc.json(pc.getLocalDescription());
-        if (overServer) {
-            if (ws != null) ws.send("{\"t\":\"sig\",\"data\":" + json + "}");
-            return;
-        }
-        if (connected) return;
-        String code = Codec.encode(json);
-        codeOut.removeAllViews();
-        Ui.add(codeOut, Ui.text(this, "2) Bu cevap kodunu paylaşan kişiye gönder. O \"Bağlan\" deyince bağlantı kurulur:", 15, Ui.TEXT));
-        EditText own = Ui.add(codeOut, Ui.field(this, "", 4));
-        own.setText(code);
-        Ui.add(codeOut, Ui.button(this, "Cevap kodunu kopyala", true, () -> Ui.copy(this, code)));
+        if (ws != null) ws.send("{\"t\":\"sig\",\"data\":" + Rtc.json(pc.getLocalDescription()) + "}");
     }
 
     // ---- uzak ekran ----

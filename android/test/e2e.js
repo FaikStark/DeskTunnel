@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
 const { Phone, run } = require('../../src/usbphone');
-const Codec = require('../../src/renderer/codec');
+const Link = require('../../src/renderer/link');
 
 const PKG = 'dev.faikstark.desktunnel';
 const apk = process.argv[2];
@@ -44,16 +44,26 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
   sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
   sh(`appops set ${PKG} PROJECT_MEDIA allow`);
   try {
-    // 1) Kod ile paylaşım: PC'nin okuyabildiği bir teklif kodu üretiliyor mu
+    // 1) 10 haneli kod: PC kodu yazar, telefonda izin verilir, teklif gerçek ntfy.sh üzerinden gelir
     await start(); shot('1-ana');
     await tap(/^Ekranımı paylaş$/);
-    await tap(/^Kod ile paylaş/);
-    const code = (await find(/^DT1\./)).text;
-    const offer = await Codec.decode(code);
-    assert.strictEqual(offer.type, 'offer');
-    assert(/m=video/.test(offer.sdp) && /m=application/.test(offer.sdp), offer.sdp);
-    console.log('TAMAM kod ile paylaşım: teklif', offer.sdp.length, 'bayt');
+    await tap(/^10 haneli kodla paylaş$/);
+    const code = (await find(/^[2-9A-HJ-NP-Z]{10}$/)).text;
     shot('2-kod');
+    await wait(4000);
+    const link = Link.socket(code, 'viewer');
+    const inbox = [];
+    link.onmessage = (e) => inbox.push(JSON.parse(e.data));
+    await new Promise((res, rej) => { link.onopen = res; link.onerror = () => rej(new Error('ntfy.sh yok')); });
+    link.send(JSON.stringify({ t: 'join', name: 'CI' }));
+    await tap(/^İzin ver$/i);
+    for (let i = 0; i < 30 && !inbox.some((m) => m.t === 'sig'); i++) await wait(1000);
+    const sig = inbox.find((m) => m.t === 'sig');
+    assert(sig, 'teklif gelmedi: ' + JSON.stringify(inbox));
+    assert.strictEqual(sig.data.type, 'offer');
+    assert(/m=video/.test(sig.data.sdp) && /m=application/.test(sig.data.sdp), sig.data.sdp);
+    console.log('TAMAM 10 haneli kod: teklif', sig.data.sdp.length, 'bayt');
+    link.close();
 
     // 2) USB modu
     // force-stop erişilebilirlik iznini sildiği için izin uygulama açıldıktan sonra verilir

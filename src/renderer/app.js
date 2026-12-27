@@ -96,56 +96,8 @@
     catch { throw new Error('Ekran yakalanamadı'); }
   }
 
-  // ---- paylaşan: koda göre ----
-  async function hostByCode(box, control) {
-    const s = newSession('host'); s.control = control;
-    s.stream = await captureScreen();
-    const pc = makePC(s);
-    s.stream.getTracks().forEach((t) => pc.addTrack(t, s.stream));
-    s.dc = pc.createDataChannel('ctl'); hostChannel(s, s.dc);
-    await pc.setLocalDescription(await pc.createOffer());
-    await waitIce(pc);
-    const code = await Codec.encode({ type: 'offer', sdp: pc.localDescription.sdp });
-    const answer = h('textarea', { placeholder: 'Karşı tarafın "cevap kodu"nu buraya yapıştır' });
-    const err = h('div', { class: 'err' });
-    box.replaceChildren(
-      h('p', {}, '1) Bu kodu bağlanacak kişiye gönder:'),
-      h('textarea', { readonly: true }, code),
-      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => window.api.copy(code) }, 'Kodu kopyala')),
-      h('p', {}, '2) Onun gönderdiği cevap kodunu yapıştır:'), answer,
-      h('div', { class: 'row' }, h('button', { class: 'btn pri', onclick: async () => {
-        err.textContent = '';
-        try { await pc.setRemoteDescription(await Codec.decode(answer.value)); err.textContent = 'Bağlanıyor…'; }
-        catch (e) { err.textContent = e.message; }
-      } }, 'Bağlan'), h('button', { class: 'btn', onclick: async () => { answer.value = await call(window.api.paste()); } }, 'Panodan yapıştır'), h('button', { class: 'btn danger', onclick: () => endSession() }, 'İptal')),
-      err);
-  }
-
-  // ---- bağlanan: koda göre ----
-  async function viewerByCode(box) {
-    const offer = h('textarea', { placeholder: 'Paylaşan kişinin gönderdiği kodu buraya yapıştır' });
-    const err = h('div', { class: 'err' });
-    box.replaceChildren(
-      h('p', {}, '1) Paylaşan kişinin kodunu yapıştır:'), offer,
-      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: async () => { offer.value = await call(window.api.paste()); } }, 'Panodan yapıştır'),
-        h('button', { class: 'btn pri', onclick: async () => {
-          err.textContent = '';
-          try {
-            const o = await Codec.decode(offer.value);
-            if (o.type !== 'offer') throw new Error('Bu bir cevap kodu. Paylaşanın ilk kodunu yapıştır');
-            const s = newSession('viewer'); viewerPC(s);
-            await s.pc.setRemoteDescription(o);
-            await s.pc.setLocalDescription(await s.pc.createAnswer());
-            await waitIce(s.pc);
-            const code = await Codec.encode({ type: 'answer', sdp: s.pc.localDescription.sdp });
-            box.replaceChildren(h('p', {}, '2) Bu cevap kodunu paylaşan kişiye gönder. O "Bağlan" deyince bağlantı kurulur:'),
-              h('textarea', { readonly: true }, code),
-              h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => window.api.copy(code) }, 'Kodu kopyala'), h('button', { class: 'btn danger', onclick: () => endSession() }, 'İptal')),
-              h('div', { class: 'mut' }, 'Bekleniyor…'));
-          } catch (e) { err.textContent = e.message; if (S) endSession(); }
-        } }, 'Cevap kodu üret')),
-      err);
-  }
+  // ---- kod ile: 10 karakterlik tek kod (link.js aracı sunucu gibi davranır) ----
+  const hostByCode = (box, control) => hostByServer(box, control, null, Link.newCode());
 
   function viewerPC(s) {
     const pc = makePC(s);
@@ -162,13 +114,14 @@
 
   async function hostByServer(box, control, addr, room) {
     const s = newSession('host'); s.control = control;
-    const url = wsUrl(addr);
+    const url = addr === null ? null : wsUrl(addr);
     s.stream = await captureScreen();
-    const ws = new WebSocket(url); s.ws = ws;
-    const status = h('div', { class: 'mut' }, 'Sunucuya bağlanılıyor…');
-    box.replaceChildren(h('p', {}, 'Oda kodu (karşı tarafa söyle):'), h('div', { class: 'big' }, room), status, h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => endSession() }, 'İptal')));
+    const ws = url ? new WebSocket(url) : Link.socket(room, 'host'); s.ws = ws;
+    const status = h('div', { class: 'mut' }, 'Bağlanılıyor…');
+    box.replaceChildren(h('p', {}, url ? 'Oda kodu (karşı tarafa söyle):' : 'Kodu karşı tarafa söyle:'), h('div', { class: 'big' }, room),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => window.api.copy(room) }, 'Kodu kopyala'), h('button', { class: 'btn danger', onclick: () => endSession() }, 'İptal')), status);
     ws.onopen = () => ws.send(JSON.stringify({ t: 'join', room, role: 'host' }));
-    ws.onerror = () => { if (S === s) endSession('Sunucuya bağlanılamadı: ' + url); };
+    ws.onerror = () => { if (S === s && !s.up) endSession(url ? 'Sunucuya bağlanılamadı: ' + url : 'Tanışma servisine ulaşılamadı. İnterneti kontrol et'); };
     ws.onclose = () => { if (S === s && !s.up) endSession('Sunucu bağlantısı kapandı.'); };
     ws.onmessage = async (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
@@ -191,16 +144,16 @@
 
   async function viewerByServer(box, addr, room, name) {
     const s = newSession('viewer');
-    const url = wsUrl(addr);
-    const ws = new WebSocket(url); s.ws = ws;
-    const status = h('div', { class: 'mut' }, 'Sunucuya bağlanılıyor…');
+    const url = addr === null ? null : wsUrl(addr);
+    const ws = url ? new WebSocket(url) : Link.socket(room, 'viewer'); s.ws = ws;
+    const status = h('div', { class: 'mut' }, 'Bağlanılıyor…');
     box.replaceChildren(status, h('div', { class: 'row' }, h('button', { class: 'btn danger', onclick: () => endSession() }, 'İptal')));
     ws.onopen = () => ws.send(JSON.stringify({ t: 'join', room, role: 'viewer', name }));
-    ws.onerror = () => { if (S === s) endSession('Sunucuya bağlanılamadı: ' + url); };
+    ws.onerror = () => { if (S === s && !s.up) endSession(url ? 'Sunucuya bağlanılamadı: ' + url : 'Tanışma servisine ulaşılamadı. İnterneti kontrol et'); };
     ws.onclose = () => { if (S === s && !s.up) endSession('Sunucu bağlantısı kapandı.'); };
     ws.onmessage = async (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
-      if (m.t === 'joined') status.textContent = 'Odaya girildi. Paylaşan kişinin onayı bekleniyor…';
+      if (m.t === 'joined') status.textContent = 'Paylaşan cihazda "İzin ver" bekleniyor…';
       else if (m.t === 'error') endSession(m.msg);
       else if (m.t === 'denied') endSession('Paylaşan kişi isteği reddetti.');
       else if (m.t === 'gone') endSession('Paylaşan kişi ayrıldı.');
@@ -356,7 +309,7 @@
   }
   const randomRoom = () => String(Math.floor(100000 + Math.random() * 900000));
   const head = (back) => h('div', { class: 'head' }, h('img', { src: '../../assets/logo.png' }), h('div', {}, h('h1', {}, 'DeskTunnel'), h('p', {}, 'Uzak masaüstü')), h('div', { style: 'flex:1' }), back ? h('button', { class: 'btn', onclick: () => home() }, '← Geri') : null);
-  const NOTE = h('div', { class: 'note' }, 'Yalnızca kendi bilgisayarında ya da sahibinin izniyle kullan. "Kod ile" yöntemi sunucu gerektirmez ama bazı ağlarda (okul, mobil veri) doğrudan bağlantı kurulamayabilir; o zaman "Sunucu ile" yöntemini kullan.');
+  const NOTE = h('div', { class: 'note' }, 'Yalnızca kendi bilgisayarında ya da sahibinin izniyle kullan. "Kod ile" yöntemi internet ister; bazı ağlarda (okul, mobil veri) doğrudan bağlantı kurulamayabilir.');
 
   function tabs(opts, cur, set) { return h('div', { class: 'tabs' }, opts.map(([k, l]) => h('button', { class: 'btn' + (k === cur ? ' on' : ''), onclick: () => set(k) }, l))); }
 
@@ -384,13 +337,18 @@
       h('div', { class: 'row' }, h('label', { style: 'margin:0;display:flex;align-items:center' }, low, 'Az internet modu (daha az veri, daha düşük kalite)')),
       ...(tab === 'server' ? [h('label', {}, 'Sunucu adresi'), addr, h('label', {}, 'Oda kodu'), room] : []),
       h('div', { class: 'row' }, start), err);
-    root.replaceChildren(h('div', { class: 'wrap' }, head(true), h('div', { class: 'panel' }, h('h2', {}, 'Ekranımı paylaş'), tabs([['code', 'Kod ile (sunucusuz)'], ['server', 'Sunucu ile']], tab, (k) => hostView(k)), box), NOTE));
+    root.replaceChildren(h('div', { class: 'wrap' }, head(true), h('div', { class: 'panel' }, h('h2', {}, 'Ekranımı paylaş'), tabs([['code', 'Kod ile (internet)'], ['server', 'Sunucu ile']], tab, (k) => hostView(k)), box), NOTE));
   }
 
   function viewerView(tab = 'code') {
     const box = h('div', {});
-    if (tab === 'code') viewerByCode(box);
-    else {
+    if (tab === 'code') {
+      const code = h('input', { placeholder: '10 karakterlik kod', maxlength: '14', style: 'font-size:22px;letter-spacing:3px;text-transform:uppercase' });
+      const err = h('div', { class: 'err' });
+      box.append(h('label', {}, 'Paylaşan cihazdaki kod'), code,
+        h('div', { class: 'row' }, h('button', { class: 'btn pri', onclick: async () => { err.textContent = ''; try { await viewerByServer(box, null, Link.normalize(code.value), 'Bilgisayar'); } catch (e) { err.textContent = e.message; if (S) endSession(); } } }, 'Bağlan'),
+          h('button', { class: 'btn', onclick: async () => { code.value = (await call(window.api.paste())).trim(); } }, 'Panodan yapıştır')), err);
+    } else {
       const addr = h('input', { placeholder: 'Sunucu adresi (örn. 192.168.1.20:8765)' });
       const room = h('input', { placeholder: 'Oda kodu' });
       const name = h('input', { placeholder: 'Adın', value: 'Bir kullanıcı' });
@@ -398,7 +356,7 @@
       box.append(h('label', {}, 'Sunucu adresi'), addr, h('label', {}, 'Oda kodu'), room, h('label', {}, 'Adın (karşı tarafa gösterilir)'), name,
         h('div', { class: 'row' }, h('button', { class: 'btn pri', onclick: async () => { err.textContent = ''; try { if (!room.value.trim()) throw new Error('Oda kodunu yaz'); await viewerByServer(box, addr.value, room.value.trim(), name.value.trim() || 'Bir kullanıcı'); } catch (e) { err.textContent = e.message; if (S) endSession(); } } }, 'Bağlan')), err);
     }
-    root.replaceChildren(h('div', { class: 'wrap' }, head(true), h('div', { class: 'panel' }, h('h2', {}, 'Başka bilgisayara bağlan'), tabs([['code', 'Kod ile (sunucusuz)'], ['server', 'Sunucu ile']], tab, (k) => { if (S) endSession(); viewerView(k); }), box), NOTE));
+    root.replaceChildren(h('div', { class: 'wrap' }, head(true), h('div', { class: 'panel' }, h('h2', {}, 'Başka bilgisayara bağlan'), tabs([['code', 'Kod ile (internet)'], ['server', 'Sunucu ile']], tab, (k) => { if (S) endSession(); viewerView(k); }), box), NOTE));
   }
 
   async function serverView() {

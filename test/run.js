@@ -3,7 +3,8 @@
 const assert = require('assert');
 const { createServer } = require('../src/server');
 const { toCommands } = require('../src/input');
-const Codec = require('../src/renderer/codec');
+const Link = require('../src/renderer/link');
+const fakeNtfy = require('./fake-ntfy');
 const { Parser } = require('../src/usbproto');
 const { parseDevices } = require('../src/usbphone');
 
@@ -17,13 +18,39 @@ function client(port) {
 }
 
 (async () => {
-  // --- kod sıkıştırma ---
-  const sdp = 'v=0\r\n' + 'a=candidate:1 1 udp 2122260223 192.168.1.5 54321 typ host\r\n'.repeat(40);
-  const code = await Codec.encode({ type: 'offer', sdp });
-  assert(code.startsWith('DT1.') && code.length < sdp.length);
-  assert.deepStrictEqual(await Codec.decode('  ' + code.slice(0, 20) + '\n' + code.slice(20) + ' '), { type: 'offer', sdp });
-  await assert.rejects(() => Codec.decode('merhaba'), /geçersiz/);
-  await assert.rejects(() => Codec.decode('DT1.AAAA'), /okunamadı/);
+  // --- 10 karakterlik kod ve şifreleme ---
+  const code = Link.newCode();
+  assert(/^[2-9A-HJ-NP-Z]{10}$/.test(code));
+  assert.strictEqual(Link.normalize(' ' + code.slice(0, 5).toLowerCase() + '-' + code.slice(5) + ' '), code);
+  assert.throws(() => Link.normalize('ABC'), /10 karakter/);
+  const k = await Link.derive(code);
+  assert.deepStrictEqual(await Link.open(k.key, await Link.seal(k.key, { a: 'ğ' })), { a: 'ğ' });
+  await assert.rejects(async () => Link.open((await Link.derive(Link.newCode())).key, await Link.seal(k.key, { a: 1 })));
+
+  // --- kodla tanışma (sahte ntfy) ---
+  const ntfy = fakeNtfy();
+  const base = await ntfy.listen();
+  const open = (role, c, waitMs) => {
+    const s = Link.socket(c, role, base, waitMs); const got = [];
+    s.onmessage = (e) => got.push(JSON.parse(e.data));
+    return new Promise((res) => { s.onopen = () => res({ s, got, send: (m) => s.send(JSON.stringify(m)) }); });
+  };
+  const lh = await open('host', code); const lv = await open('viewer', code);
+  lh.send({ t: 'join' }); lv.send({ t: 'join', name: 'PC' });
+  await wait(400);
+  assert(lh.got.some((m) => m.t === 'peer' && m.name === 'PC'));
+  lh.send({ t: 'sig', data: { sdp: 'teklif' } }); await wait(300);
+  assert(lv.got.some((m) => m.t === 'sig' && m.data.sdp === 'teklif'));
+  lv.send({ t: 'sig', data: { sdp: 'cevap' } }); await wait(300);
+  assert(lh.got.some((m) => m.t === 'sig' && m.data.sdp === 'cevap'));
+  const other = await open('viewer', code); other.send({ t: 'join', name: 'X' }); await wait(400);
+  assert(other.got.some((m) => m.t === 'error'), 'ikinci kişi reddedilmeli');
+  lh.send({ t: 'deny' }); await wait(300);
+  assert(lv.got.some((m) => m.t === 'denied'));
+  const lost = await open('viewer', Link.newCode(), 300); lost.send({ t: 'join', name: 'Y' }); await wait(600);
+  assert(lost.got.some((m) => m.t === 'error'), 'yanlış kod hata vermeli');
+  for (const c of [lh, lv, other, lost]) c.s.close();
+  await wait(300); ntfy.close();
 
   // --- fare/klavye komutları ---
   const px = { x: 0, y: 0, w: 1920, h: 1080 };

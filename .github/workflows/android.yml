@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths: ['android/**', 'src/usbphone.js', 'src/usbproto.js', 'src/server.js', 'src/renderer/codec.js', '.github/workflows/android.yml']
+    paths: ['android/**', 'src/usbphone.js', 'src/usbproto.js', 'src/server.js', 'src/renderer/link.js', '.github/workflows/android.yml']
 permissions:
   contents: write
 jobs:
