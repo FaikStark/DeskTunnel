@@ -52,12 +52,12 @@ final class Rtc {
         void track(RtpReceiver r) { }
 
         @Override public void onSignalingChange(PeerConnection.SignalingState s) { }
-        @Override public void onIceConnectionChange(PeerConnection.IceConnectionState s) { }
+        @Override public void onIceConnectionChange(PeerConnection.IceConnectionState s) { log("ICE " + s); }
         @Override public void onIceConnectionReceivingChange(boolean b) { }
         @Override public void onIceGatheringChange(PeerConnection.IceGatheringState s) {
             if (s == PeerConnection.IceGatheringState.COMPLETE) MAIN.post(this::gathered);
         }
-        @Override public void onIceCandidate(IceCandidate c) { }
+        @Override public void onIceCandidate(IceCandidate c) { log("aday " + c.sdp); }
         @Override public void onIceCandidatesRemoved(IceCandidate[] c) { }
         @Override public void onAddStream(MediaStream s) { }
         @Override public void onRemoveStream(MediaStream s) { }
@@ -66,6 +66,8 @@ final class Rtc {
         @Override public void onAddTrack(RtpReceiver r, MediaStream[] s) { MAIN.post(() -> track(r)); }
         @Override public void onConnectionChange(PeerConnection.PeerConnectionState s) { MAIN.post(() -> state(s)); }
     }
+
+    static void log(String s) { android.util.Log.i("DeskTunnel", s); }
 
     static PeerConnection peer(Context c, Obs o) {
         PeerConnection.RTCConfiguration cfg = new PeerConnection.RTCConfiguration(Collections.singletonList(

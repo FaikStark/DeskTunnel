@@ -57,6 +57,7 @@ public class ViewerActivity extends Activity {
     }
 
     private void fail(String why) {
+        Rtc.log("izleyici hata: " + why);
         if (over || isFinishing()) return;
         over = true;
         ShareService.state.error = why;
@@ -82,7 +83,10 @@ public class ViewerActivity extends Activity {
         ws = code != null ? new Link(code, false, listener) : new WsClient(WsClient.url(addr), listener);
     }
 
+    private String stage = "";
+
     private void say(String s) {
+        stage = s;
         status.removeAllViews();
         Ui.add(status, Ui.text(this, s, 16, Ui.TEXT));
         Ui.add(status, Ui.button(this, "İptal", false, this::finish));
@@ -98,7 +102,9 @@ public class ViewerActivity extends Activity {
             else if (t.equals("denied")) fail("Paylaşan kişi isteği reddetti.");
             else if (t.equals("gone")) fail("Paylaşan kişi ayrıldı.");
             else if (t.equals("sig") && pc == null) {
-                say("Bağlanıyor…");
+                say("Teklif geldi, cevap hazırlanıyor…");
+                Rtc.log("teklif geldi");
+                Rtc.MAIN.postDelayed(() -> { if (!isDestroyed() && !connected) fail("Bağlanılamadı. Takılan aşama: " + stage); }, 40_000);
                 makePeer();
                 answer(m.getJSONObject("data").toString());
             }
@@ -146,6 +152,8 @@ public class ViewerActivity extends Activity {
         if (sent || isDestroyed() || pc == null || pc.getLocalDescription() == null) return;
         sent = true;
         if (ws != null) ws.send("{\"t\":\"sig\",\"data\":" + Rtc.json(pc.getLocalDescription()) + "}");
+        Rtc.log("cevap gönderildi");
+        if (!connected) say("Cevap gönderildi, cihazlar birbirine ulaşmaya çalışıyor…");
     }
 
     // ---- uzak ekran ----

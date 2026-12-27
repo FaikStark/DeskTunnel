@@ -65,6 +65,26 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
     console.log('TAMAM 10 haneli kod: teklif', sig.data.sdp.length, 'bayt');
     link.close();
 
+    // 1b) Telefondan telefona baştan sona: aynı emülatörde paylaşan + izleyen (gerçek ntfy.sh ve WebRTC)
+    adb('root'); await wait(5000); adb('wait-for-device');
+    adb('logcat', '-c');
+    await start();
+    await tap(/^Ekranımı paylaş$/);
+    await tap(/^10 haneli kodla paylaş$/);
+    const pair = (await find(/^[2-9A-HJ-NP-Z]{10}$/)).text;
+    await wait(3000);
+    sh(`am start -n ${PKG}/.ViewerActivity --es code ${pair} --es room ${pair} --es name CI2`);
+    await wait(5000);
+    sh(`am start -n ${PKG}/.MainActivity`);
+    await tap(/^İzin ver$/i);
+    await wait(25000);
+    const log = adb('logcat', '-d', '-s', 'DeskTunnel:I');
+    fs.writeFileSync('e2e-out/baglanti.txt', log);
+    console.log(log.replace(/^.*DeskTunnel: /gm, 'LOG '));
+    shot('2b-telefondan-telefona');
+    assert(/ICE CONNECTED/.test(log), 'telefondan telefona bağlanamadı');
+    console.log('TAMAM telefondan telefona bağlantı');
+
     // 2) USB modu
     // force-stop erişilebilirlik iznini sildiği için izin uygulama açıldıktan sonra verilir
     await start();

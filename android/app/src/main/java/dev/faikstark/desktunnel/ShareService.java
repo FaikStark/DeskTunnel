@@ -66,7 +66,8 @@ public class ShareService extends Service {
         state.peer = null;
         if (allow) {
             s.offer();
-            state.status = "Bağlanıyor…";
+            state.status = "Teklif hazırlanıyor…";
+            s.watch(s.pc);
         } else {
             s.ws.send("{\"t\":\"deny\"}");
             state.status = "İstek reddedildi. Bekleniyor…";
@@ -180,10 +181,21 @@ public class ShareService extends Service {
         }
     }
 
+    /** 40 saniyede bağlanamazsa nerede kaldığını söyleyip kapatır. */
+    private void watch(PeerConnection made) {
+        Rtc.MAIN.postDelayed(() -> {
+            if (self == this && pc == made && !connected)
+                finish("Bağlanılamadı. Takılan aşama: " + state.status);
+        }, 40_000);
+    }
+
     private void publish() {
         if (sent || pc == null || pc.getLocalDescription() == null) return;
         sent = true;
         if (ws != null) ws.send("{\"t\":\"sig\",\"data\":" + Rtc.json(pc.getLocalDescription()) + "}");
+        Rtc.log("teklif gönderildi");
+        state.status = "Teklif gönderildi, cevap bekleniyor…";
+        changed();
     }
 
     private void onState(PeerConnection.PeerConnectionState s) {
@@ -245,6 +257,8 @@ public class ShareService extends Service {
                 state.status = "Bağlantı isteği var";
                 notify("Bağlantı isteği: " + state.peer + " (onaylamak için dokun)");
             } else if (t.equals("sig") && pc != null) {
+                Rtc.log("cevap geldi");
+                state.status = "Cevap geldi, cihazlar birbirine ulaşmaya çalışıyor…";
                 pc.setRemoteDescription(Rtc.sdp(null, null, this::finish), Rtc.parse(m.getJSONObject("data").toString(), "answer"));
             } else if (t.equals("peer-left") && !connected) {
                 closePeer();
