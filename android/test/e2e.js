@@ -56,9 +56,11 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
     shot('2-kod');
 
     // 2) USB modu
+    // force-stop erişilebilirlik iznini sildiği için izin uygulama açıldıktan sonra verilir
+    await start();
     sh(`settings put secure enabled_accessibility_services ${PKG}/${PKG}.ControlService`);
     sh('settings put secure accessibility_enabled 1');
-    await start();
+    await wait(2000);
     await tap(/^USB kablo ile PC$/);
     await tap(/^USB modunu başlat$/);
     const usbCode = (await find(/^USB kodu: \d{6}$/)).text.slice(-6);
