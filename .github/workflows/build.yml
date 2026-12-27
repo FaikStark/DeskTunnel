@@ -1,5 +1,9 @@
 name: Windows
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths: ['src/**', 'assets/**', 'test/**', 'package.json', '.github/workflows/build.yml']
 permissions:
   contents: write
 jobs:
@@ -14,10 +18,23 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Testler
         run: node test/run.js
+      - name: adb indir (USB kablo modu için)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://dl.google.com/android/repository/platform-tools-latest-windows.zip -OutFile pt.zip
+          Expand-Archive pt.zip -DestinationPath vendor
       - name: Derle (tek exe)
         run: npx electron-builder --win portable --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Duman testi (paketlenmiş uygulama açılıyor mu)
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\smoke.json"
+          Start-Process -FilePath dist\win-unpacked\DeskTunnel.exe -ArgumentList "--smoke=$out" -Wait -PassThru | Out-Null
+          Get-Content $out
+          $r = Get-Content $out -Raw | ConvertFrom-Json
+          if ($r.errors.Count -gt 0 -or $r.cards -lt 4 -or -not $r.h264 -or -not $r.adb) { throw 'Duman testi başarısız' }
       - uses: actions/upload-artifact@v4
         with:
           name: DeskTunnel

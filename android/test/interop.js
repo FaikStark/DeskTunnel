@@ -1,0 +1,46 @@
+'use strict';
+// Android (Java) çekirdeği ile PC (JS) çekirdeği uyumlu mu? Gerekli: javac. node android/test/interop.js
+const assert = require('assert');
+const { execFileSync, spawn } = require('child_process');
+const fs = require('fs'); const os = require('os'); const path = require('path');
+const { createServer } = require('../../src/server');
+const Codec = require('../../src/renderer/codec');
+const { Parser } = require('../../src/usbproto');
+
+const out = fs.mkdtempSync(path.join(os.tmpdir(), 'dt-java-'));
+const src = path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'dev', 'faikstark', 'desktunnel');
+execFileSync('javac', ['-d', out, path.join(src, 'Codec.java'), path.join(src, 'WsClient.java'), path.join(src, 'Frames.java'), path.join(__dirname, 'dev', 'faikstark', 'desktunnel', 'InteropMain.java')]);
+const java = (...a) => execFileSync('java', ['-Dstdout.encoding=UTF-8', '-cp', out, 'dev.faikstark.desktunnel.InteropMain', ...a], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C.UTF-8' } }).trim();
+
+(async () => {
+  const obj = { type: 'offer', sdp: 'v=0\r\nğüşiöç\r\n'.repeat(60) };
+  assert.deepStrictEqual(await Codec.decode(java('encode', JSON.stringify(obj))), obj);
+  assert.deepStrictEqual(JSON.parse(java('decode', await Codec.encode(obj))), obj);
+
+  const got = [];
+  const bytes = Buffer.from(java('frames'), 'base64');
+  const p = new Parser((type, data) => got.push([type, data]));
+  for (let i = 0; i < bytes.length; i += 1000) p.push(bytes.subarray(i, i + 1000));
+  assert.strictEqual(got.length, 2);
+  assert.strictEqual(got[0][0], 'J'); assert.strictEqual(got[0][1].toString(), '{"t":"hello"}');
+  assert.strictEqual(got[1][0], 'V'); assert.strictEqual(got[1][1].length, 70000); assert.strictEqual(got[1][1][69999], 7);
+
+  const srv = createServer(); const port = await srv.listen(0, '127.0.0.1');
+  const child = spawn('java', ['-Dstdout.encoding=UTF-8', '-cp', out, 'dev.faikstark.desktunnel.InteropMain', 'ws', '127.0.0.1:' + port]);
+  let log = ''; let viewer = null;
+  child.stderr.on('data', (d) => process.stderr.write(d));
+  child.stdout.on('data', (d) => {
+    log += d;
+    if (!viewer && log.includes('ready')) {
+      viewer = new WebSocket('ws://127.0.0.1:' + port);
+      viewer.onopen = () => viewer.send(JSON.stringify({ t: 'join', room: 'JAVA1234', role: 'viewer', name: 'PC' }));
+      viewer.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'sig') { assert.strictEqual(m.data.sdp.length, 70000); viewer.send(JSON.stringify({ t: 'sig', data: { type: 'answer', sdp: 'y'.repeat(300) } })); } };
+    }
+  });
+  const code = await new Promise((r) => child.on('exit', r));
+  assert.strictEqual(code, 0, log);
+  assert(/got 3\d\d/.test(log), log);
+  if (viewer) viewer.close();
+  await srv.close();
+  console.log('Java-PC uyum testleri geçti');
+})().catch((e) => { console.error(e); process.exit(1); });

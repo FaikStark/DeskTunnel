@@ -8,11 +8,35 @@
 
 ---
 
-## İndir
+## İndir (0.2.0)
 
-[DeskTunnel.exe (Windows)](https://github.com/FaikStark/DeskTunnel/releases/download/windows/DeskTunnel.exe)
+| Cihaz | İndir |
+|---|---|
+| Windows | [DeskTunnel.exe](https://github.com/FaikStark/DeskTunnel/releases/download/windows/DeskTunnel.exe) |
+| Android 8+ | [DeskTunnel.apk](https://github.com/FaikStark/DeskTunnel/releases/download/android/DeskTunnel.apk) |
 
-Kurulum yok: indir, çalıştır. Windows "bilinmeyen yayıncı" uyarısı verebilir (dosya imzasız). "Daha fazla bilgi → Yine de çalıştır" de.
+Windows "bilinmeyen yayıncı" uyarısı verebilir: "Daha fazla bilgi → Yine de çalıştır". Android'de "bilinmeyen kaynak" iznini ver. İmza anahtarı ayarlanmadıysa her yeni APK için eskisini kaldırman gerekir.
+
+## Kim kimi yönetebilir?
+
+| Yön | Kod ile | Sunucu ile | USB kablo |
+|---|---|---|---|
+| PC → PC | ✓ | ✓ | |
+| PC → Telefon | ✓ | ✓ | ✓ (internetsiz) |
+| Telefon → PC | ✓ | ✓ | |
+| Telefon → Telefon | ✓ | ✓ | |
+
+### USB kablo (PC → Telefon)
+
+1. Telefonda Geliştirici seçenekleri > **USB hata ayıklama** açık olsun.
+2. Telefonda DeskTunnel > **USB kablo ile PC** > **USB modunu başlat**.
+3. PC'de DeskTunnel > **USB kablo ile telefon**, telefondaki 6 haneli kodu yaz.
+
+### Telefonu yönettirmek için
+
+Ayarlar > Erişilebilirlik > **DeskTunnel** açık olmalı. Açılmıyorsa: Uygulama bilgisi > ⋮ > "Kısıtlanmış ayarlara izin ver". İzin verilmezse karşı taraf yalnızca izler.
+
+**Az internet modu:** paylaşan tarafta işaretlenir, veri kullanımını düşürür.
 
 ## Nasıl çalışır?
 
@@ -47,7 +71,8 @@ Ekran görüntüsü ve kontrol, iki bilgisayar arasında WebRTC ile **şifreli v
 - Ctrl+Alt+Del gönderilemez. Yönetici yetkili pencereler ve kilit ekranı kontrol edilemeyebilir.
 - Klavye, paylaşan bilgisayarın tuş düzenine göre çalışır (Türkçe Q klavye ile test edilmedi).
 - Çok ekranlı kurulumda yalnızca ana ekran paylaşılır.
-- Windows dışında çalışmaz. Uzaktan kontrol (fare/klavye) Windows'a özeldir.
+- PC sürümü Windows içindir. Telefonda dokunma, parmak kaldırılınca uygulanır (sürükleme anlık izlenmez); ses ve çoklu dokunma yoktur.
+- Android her paylaşımda ekran yakalama onayı ister; güvenli ekranlar (banka uygulamaları vb.) siyah görünür.
 
 ## Derleme
 
@@ -55,4 +80,4 @@ Ekran görüntüsü ve kontrol, iki bilgisayar arasında WebRTC ile **şifreli v
 
 ## Teknoloji
 
-Electron, WebRTC, bağımlılıksız WebSocket aracı sunucusu (Node).
+Electron, Android (Java), WebRTC, adb, bağımlılıksız WebSocket aracı sunucusu (Node).

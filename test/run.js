@@ -4,6 +4,8 @@ const assert = require('assert');
 const { createServer } = require('../src/server');
 const { toCommands } = require('../src/input');
 const Codec = require('../src/renderer/codec');
+const { Parser } = require('../src/usbproto');
+const { parseDevices } = require('../src/usbphone');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function client(port) {
@@ -34,6 +36,18 @@ function client(port) {
   assert.deepStrictEqual(toCommands({ t: 'ku', vk: 37, ext: true }, px), ['k 37 3']);
   for (const bad of [null, 'x', { t: 'mm', x: 'a', y: 1 }, { t: 'md', b: 9 }, { t: 'kd', vk: 0 }, { t: 'kd', vk: 999 }, { t: 'rm -rf' }, { t: 'wh' }]) assert.deepStrictEqual(toCommands(bad, px), []);
   assert.deepStrictEqual(toCommands({ t: 'mm', x: 0.5, y: 0.5 }, { x: 1920, y: 0, w: 1920, h: 1080 }), ['m 2880 540']);
+
+  // --- yazı ve USB paketleri ---
+  assert.deepStrictEqual(toCommands({ t: 'txt', s: 'ğ' }, px), ['t HwE=']);
+  assert.deepStrictEqual(toCommands({ t: 'txt', s: '' }, px), []);
+  assert.deepStrictEqual(toCommands({ t: 'txt', s: 'x'.repeat(501) }, px), []);
+  const packets = [];
+  const parser = new Parser((t, d) => packets.push([t, d.toString()]));
+  const pkt = Buffer.from([74, 0, 0, 0, 2, 104, 105]);
+  for (const b of Buffer.concat([pkt, pkt])) parser.push(Buffer.from([b]));
+  assert.deepStrictEqual(packets, [['J', 'hi'], ['J', 'hi']]);
+  assert.throws(() => new Parser(() => {}).push(Buffer.from([86, 255, 255, 255, 255])));
+  assert.deepStrictEqual(parseDevices('List of devices attached\nABC123\tdevice\nZZ\tunauthorized\n\n'), [{ id: 'ABC123', state: 'device' }, { id: 'ZZ', state: 'unauthorized' }]);
 
   // --- aracı sunucu ---
   const srv = createServer();

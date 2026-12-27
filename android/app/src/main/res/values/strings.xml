@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_desc">Ekranını paylaşırken karşı tarafın dokunmasını ve yazmasını sağlar. Yalnızca paylaşım açıkken ve sen izin verdiğinde komut alır.</string>
+</resources>

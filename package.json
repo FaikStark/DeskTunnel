@@ -1,6 +1,6 @@
 {
   "name": "desktunnel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DeskTunnel: şehirler arası uzak masaüstü",
   "main": "src/main.js",
   "author": "FaikStark",
@@ -21,6 +21,7 @@
     "directories": { "output": "dist" },
     "files": ["src/**/*", "assets/**/*", "package.json"],
     "forceCodeSigning": false,
+    "extraResources": [{ "from": "vendor/platform-tools", "to": "adb", "filter": ["adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "NOTICE.txt"] }],
     "win": { "icon": "assets/icon.ico", "target": ["portable"] },
     "portable": { "artifactName": "DeskTunnel.exe" }
   }

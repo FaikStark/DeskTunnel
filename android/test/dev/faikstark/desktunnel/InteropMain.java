@@ -1,0 +1,47 @@
+package dev.faikstark.desktunnel;
+
+import java.io.ByteArrayOutputStream;
+import java.util.Base64;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+/** Java tarafının PC koduyla uyumunu sınamak için (test/interop.js çalıştırır). */
+public class InteropMain {
+    public static void main(String[] args) throws Exception {
+        if (args[0].equals("decode")) System.out.println(Codec.decode(args[1]));
+        else if (args[0].equals("encode")) System.out.println(Codec.encode(args[1]));
+        else if (args[0].equals("frames")) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            Frames.write(o, Frames.JSON, "{\"t\":\"hello\"}".getBytes("UTF-8"));
+            byte[] big = new byte[70000];
+            big[0] = 1; big[69999] = 7;
+            Frames.write(o, Frames.VIDEO, big);
+            System.out.println(Base64.getEncoder().encodeToString(o.toByteArray()));
+        } else {
+            LinkedBlockingQueue<String> q = new LinkedBlockingQueue<>();
+            WsClient ws = new WsClient(WsClient.url(args[1]), new WsClient.Listener() {
+                public void open() { q.add("open"); }
+                public void message(String t) { q.add(t); }
+                public void closed(String r) { q.add("closed " + r); }
+            });
+            expect(q, "open");
+            ws.send("{\"t\":\"join\",\"room\":\"JAVA1234\",\"role\":\"host\"}");
+            expect(q, "\"joined\"");
+            System.out.println("ready");
+            expect(q, "\"peer\"");
+            StringBuilder big = new StringBuilder();
+            for (int i = 0; i < 70000; i++) big.append('x');
+            ws.send("{\"t\":\"sig\",\"data\":{\"type\":\"offer\",\"sdp\":\"" + big + "\"}}");
+            String back = expect(q, "\"sig\"");
+            System.out.println("got " + back.length());
+            ws.close();
+        }
+        System.exit(0);
+    }
+
+    private static String expect(LinkedBlockingQueue<String> q, String part) throws Exception {
+        String s = q.poll(8, TimeUnit.SECONDS);
+        if (s == null || !s.contains(part)) throw new AssertionError("beklenen " + part + " gelen " + s);
+        return s;
+    }
+}

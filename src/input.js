@@ -14,6 +14,20 @@ public class DT {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int d, UIntPtr e);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte sc, uint f, UIntPtr e);
+  [StructLayout(LayoutKind.Sequential)] public struct KI { public ushort vk; public ushort sc; public uint flags; public uint time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] public struct MI { public int dx; public int dy; public uint data; public uint flags; public uint time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Explicit)] public struct U { [FieldOffset(0)] public MI mi; [FieldOffset(0)] public KI ki; }
+  [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public U u; }
+  [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] i, int size);
+  public static void Text(string s) {
+    foreach (char c in s) {
+      if (c == '\\n') { keybd_event(13, 0, 0, UIntPtr.Zero); keybd_event(13, 0, 2, UIntPtr.Zero); continue; }
+      INPUT[] i = new INPUT[2];
+      i[0].type = 1; i[0].u.ki.sc = c; i[0].u.ki.flags = 4;
+      i[1].type = 1; i[1].u.ki.sc = c; i[1].u.ki.flags = 6;
+      SendInput(2, i, Marshal.SizeOf(typeof(INPUT)));
+    }
+  }
 }
 "@
 [DT]::SetProcessDPIAware() | Out-Null
@@ -24,6 +38,7 @@ while (($l = [Console]::In.ReadLine()) -ne $null) {
     'b' { [DT]::mouse_event([uint32]$p[1], 0, 0, 0, [UIntPtr]::Zero) }
     'w' { [DT]::mouse_event(0x800, 0, 0, [int]$p[1], [UIntPtr]::Zero) }
     'k' { [DT]::keybd_event([byte]$p[1], 0, [uint32]$p[2], [UIntPtr]::Zero) }
+    't' { [DT]::Text([Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($p[1]))) }
   }
 }
 `;
@@ -55,6 +70,10 @@ function toCommands(msg, screenPx) {
       if (vk === null || vk < 1 || vk > 254) return [];
       const flags = (msg.ext ? 1 : 0) | (msg.t === 'ku' ? 2 : 0);
       return [`k ${vk | 0} ${flags}`];
+    }
+    case 'txt': {
+      if (typeof msg.s !== 'string' || !msg.s || msg.s.length > 500) return [];
+      return ['t ' + Buffer.from(msg.s, 'utf16le').toString('base64')];
     }
     default: return [];
   }

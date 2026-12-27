@@ -3,10 +3,14 @@ const { app, BrowserWindow, ipcMain, desktopCapturer, session, screen, shell, cl
 const path = require('path');
 const { createServer, localAddresses } = require('./server');
 const { Input, toCommands } = require('./input');
+const { Phone, run: adb } = require('./usbphone');
+const fs = require('fs');
 
 let win = null;
 let relay = null;
 const input = new Input();
+const phone = new Phone();
+const smoke = (process.argv.find((a) => a.startsWith('--smoke=')) || '').slice(8);
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -24,7 +28,7 @@ function createWindow() {
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { input.stop(); if (relay) relay.close(); });
+app.on('before-quit', () => { phone.shutdown(); input.stop(); if (relay) relay.close(); });
 
 app.whenReady().then(() => {
   // Ekran paylaşımı: birincil ekran seçilir (sistem seçicisi açılmaz). Yalnızca arayüzümüz isteyebilir.
@@ -39,7 +43,24 @@ app.whenReady().then(() => {
     cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; connect-src ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' blob:"] } });
   });
   createWindow();
+  if (smoke) runSmoke();
 });
+
+// CI: pencere açılıyor mu, H.264 çözücü ve paketlenmiş adb çalışıyor mu
+function runSmoke() {
+  const errors = [];
+  win.webContents.on('console-message', (_e, level, message) => { if (level >= 3) errors.push(message); });
+  win.webContents.once('did-finish-load', async () => {
+    const result = { errors };
+    try {
+      Object.assign(result, await win.webContents.executeJavaScript("(async () => ({ cards: document.querySelectorAll('.card').length, h264: (await VideoDecoder.isConfigSupported({ codec: 'avc1.42E01F' })).supported }))()"));
+      result.adb = (await adb(['version'])).split('\n')[0];
+    } catch (e) { errors.push(e.message); }
+    fs.writeFileSync(smoke, JSON.stringify(result));
+    phone.used = true;
+    app.quit();
+  });
+}
 
 const wrap = (fn) => async (_e, ...a) => { try { return { ok: true, data: await fn(...a) }; } catch (e) { return { ok: false, error: (e && e.message) || String(e) }; } };
 
@@ -65,6 +86,17 @@ ipcMain.on('inputEvent', (_e, msg) => {
   const lines = toCommands(msg, px);
   if (lines.length) input.send(lines);
 });
+
+// ---- USB kablo ile telefon ----
+const toUi = (m) => { if (win && !win.isDestroyed()) win.webContents.send('usb', m); };
+ipcMain.handle('usbConnect', wrap(async (code) => {
+  await phone.connect(code, (type, data) => {
+    if (type === 'V') toUi({ key: data[0] === 1, video: data.subarray(1) });
+    else { try { toUi({ json: JSON.parse(data.toString('utf8')) }); } catch { /* bozuk */ } }
+  }, () => toUi({ closed: true }));
+}));
+ipcMain.handle('usbDisconnect', wrap(async () => phone.close()));
+ipcMain.on('usbSend', (_e, m) => phone.send(m));
 
 ipcMain.handle('copy', wrap(async (t) => { clipboard.writeText(String(t)); }));
 ipcMain.handle('paste', wrap(async () => clipboard.readText()));

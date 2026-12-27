@@ -17,7 +17,9 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---- oturum durumu ----
-  let S = null; // { role, pc, dc, ws, stream, control, pressed:Set, ended }
+  let S = null; // { role, pc, dc, ws, stream, control, pressed:Set, ended, peer, usb, decoder }
+  let lowData = false;
+  const newSessionKeep = () => { if (S) endSession(); S = { role: 'viewer', control: true, pressed: new Set(), ended: false }; return S; };
   const newSession = (role) => { endSession(); S = { role, pc: null, dc: null, ws: null, stream: null, control: true, pressed: new Set(), ended: false }; return S; };
 
   function endSession(msg) {
@@ -26,6 +28,8 @@
     try { if (s.dc) s.dc.close(); } catch { /* kapalı */ }
     try { if (s.pc) s.pc.close(); } catch { /* kapalı */ }
     try { if (s.ws) s.ws.close(); } catch { /* kapalı */ }
+    if (s.usb) window.api.usbDisconnect();
+    try { if (s.decoder) s.decoder.close(); } catch { /* kapalı */ }
     if (s.stream) s.stream.getTracks().forEach((t) => t.stop());
     window.api.inputStop();
     for (const id of ['remote', 'banner', 'modal']) { const e = document.getElementById(id); if (e) e.remove(); }
@@ -57,6 +61,7 @@
   async function onConnected(s) {
     if (s.up) return; s.up = true;
     if (s.role === 'host') {
+      if (lowData) await saveData(s.pc);
       if (s.control) { try { await call(window.api.inputStart()); } catch { /* desteklenmiyor */ } }
       document.body.append(h('div', { id: 'banner' }, 'Uzaktan bağlantı etkin' + (s.control ? ' (kontrol açık)' : ' (yalnızca izleme)'), h('button', { class: 'btn danger', onclick: () => endSession('Bağlantıyı sen kestin.') }, 'Kes')));
     } else {
@@ -64,8 +69,18 @@
     }
   }
 
+  // Az internet modu: düşük bit hızı, kare sayısı ve çözünürlük
+  async function saveData(pc) {
+    for (const sender of pc.getSenders()) {
+      const p = sender.getParameters();
+      for (const e of p.encodings || []) { e.maxBitrate = 400000; e.maxFramerate = 12; e.scaleResolutionDownBy = 1.5; }
+      try { await sender.setParameters(p); } catch { /* desteklenmiyor */ }
+    }
+  }
+
   // ---- paylaşan tarafta kontrol mesajları ----
   function hostChannel(s, dc) {
+    dc.onopen = () => dc.send(JSON.stringify({ t: 'hello', platform: 'win32' }));
     dc.onmessage = (ev) => {
       if (!s.control) return;
       let m; try { m = JSON.parse(ev.data); } catch { return; }
@@ -135,7 +150,10 @@
   function viewerPC(s) {
     const pc = makePC(s);
     pc.ontrack = (ev) => { s.remote = ev.streams[0] || new MediaStream([ev.track]); if (s.up) attach(s); };
-    pc.ondatachannel = (ev) => { s.dc = ev.channel; };
+    pc.ondatachannel = (ev) => {
+      s.dc = ev.channel;
+      s.dc.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m && m.t === 'hello') setPeer(s, m.platform); };
+    };
     return pc;
   }
 
@@ -211,30 +229,121 @@
 
   function attach(s) { const v = document.getElementById('vid'); if (v && s.remote && v.srcObject !== s.remote) { v.srcObject = s.remote; v.play().catch(() => {}); } }
 
+  function setPeer(s, platform) {
+    s.peer = platform;
+    const keys = document.getElementById('phonekeys');
+    if (keys) keys.hidden = platform !== 'android';
+  }
+
   function remoteView(s) {
     let control = true;
-    const vid = h('video', { id: 'vid', autoplay: true, muted: true, playsinline: true, tabindex: '0' });
-    const ctl = h('button', { class: 'btn', onclick: () => { control = !control; ctl.textContent = control ? 'Kontrol: açık' : 'Kontrol: kapalı'; } }, 'Kontrol: açık');
-    const el = h('div', { id: 'remote' }, h('div', { id: 'bar' }, h('strong', {}, 'DeskTunnel'), h('span', { class: 'mut' }, 'Uzak ekran'), h('div', { class: 'sp' }), ctl,
+    const usb = !!s.usb;
+    const vid = usb ? h('canvas', { id: 'vid', tabindex: '0' }) : h('video', { id: 'vid', autoplay: true, muted: true, playsinline: true, tabindex: '0' });
+    const send = (m) => {
+      if (!control) return;
+      if (usb) window.api.usbSend(m); else if (s.dc && s.dc.readyState === 'open') s.dc.send(JSON.stringify(m));
+    };
+    const ctl = h('button', { class: 'btn', onclick: () => { control = !control; ctl.textContent = control ? 'Kontrol: açık' : 'Kontrol: kapalı'; vid.focus(); } }, 'Kontrol: açık');
+    const phoneBtn = (label, k) => h('button', { class: 'btn', onclick: () => { send({ t: 'key', k }); vid.focus(); } }, label);
+    const keys = h('span', { id: 'phonekeys', class: 'keys' }, phoneBtn('◀ Geri', 'back'), phoneBtn('● Ana ekran', 'home'), phoneBtn('■ Uygulamalar', 'recents'), phoneBtn('Bildirimler', 'notifications'));
+    keys.hidden = s.peer !== 'android';
+    const el = h('div', { id: 'remote' }, h('div', { id: 'bar' }, h('strong', {}, 'DeskTunnel'), h('span', { class: 'mut' }, usb ? 'Telefon (USB kablo)' : 'Uzak ekran'), h('div', { class: 'sp' }), keys, ctl,
       h('button', { class: 'btn', onclick: () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()) }, 'Tam ekran'),
       h('button', { class: 'btn danger', onclick: () => endSession('Bağlantıyı kestin.') }, 'Bağlantıyı kes')), vid);
     document.body.append(el);
-    attach(s);
-    const send = (m) => { if (control && s.dc && s.dc.readyState === 'open') s.dc.send(JSON.stringify(m)); };
+    if (!usb) attach(s);
     const pos = (e) => {
-      const r = vid.getBoundingClientRect(); const vw = vid.videoWidth, vh = vid.videoHeight; if (!vw || !vh) return null;
+      const r = vid.getBoundingClientRect(); const vw = usb ? vid.width : vid.videoWidth, vh = usb ? vid.height : vid.videoHeight; if (!vw || !vh) return null;
       const k = Math.min(r.width / vw, r.height / vh); const cw = vw * k, ch = vh * k;
       const x = (e.clientX - r.left - (r.width - cw) / 2) / cw, y = (e.clientY - r.top - (r.height - ch) / 2) / ch;
       return x < 0 || x > 1 || y < 0 || y > 1 ? null : { x, y };
     };
     let pend = null;
     vid.onmousemove = (e) => { const p = pos(e); if (!p) return; if (!pend) requestAnimationFrame(() => { if (pend) send({ t: 'mm', ...pend }); pend = null; }); pend = p; };
-    vid.onmousedown = (e) => { vid.focus(); const p = pos(e); if (p) { send({ t: 'mm', ...p }); send({ t: 'md', b: e.button }); } e.preventDefault(); };
-    vid.onmouseup = (e) => { send({ t: 'mu', b: e.button }); e.preventDefault(); };
+    vid.onmousedown = (e) => { vid.focus(); const p = pos(e); if (p) { pend = null; send({ t: 'mm', ...p }); send({ t: 'md', b: e.button }); } e.preventDefault(); };
+    vid.onmouseup = (e) => { const p = pos(e); if (p) { pend = null; send({ t: 'mm', ...p }); } send({ t: 'mu', b: e.button }); e.preventDefault(); };
     vid.oncontextmenu = (e) => e.preventDefault();
     vid.onwheel = (e) => { send({ t: 'wh', dy: Math.max(-1200, Math.min(1200, e.deltaY * (e.deltaMode === 1 ? 40 : 1))) }); e.preventDefault(); };
-    window.onkeydown = (e) => { const vk = vkOf(e.code); if (!vk || !control) return; send({ t: 'kd', vk, ext: EXT.has(e.code) }); e.preventDefault(); };
-    window.onkeyup = (e) => { const vk = vkOf(e.code); if (!vk || !control) return; send({ t: 'ku', vk, ext: EXT.has(e.code) }); e.preventDefault(); };
+    window.onkeydown = (e) => {
+      if (!control) return;
+      // Telefona yazarken karakterler doğrudan metin olarak gider (Türkçe harfler dahil)
+      if (s.peer === 'android') {
+        const special = { Backspace: 'backspace', Enter: 'enter', Escape: 'back' }[e.key];
+        if (special) send({ t: 'key', k: special });
+        else if (e.key.length === 1 && (!e.ctrlKey || e.altKey) && !e.metaKey) send({ t: 'txt', s: e.key });
+        else return;
+        e.preventDefault(); return;
+      }
+      const vk = vkOf(e.code); if (!vk) return; send({ t: 'kd', vk, ext: EXT.has(e.code) }); e.preventDefault();
+    };
+    window.onkeyup = (e) => { const vk = vkOf(e.code); if (!vk || !control || s.peer === 'android') return; send({ t: 'ku', vk, ext: EXT.has(e.code) }); e.preventDefault(); };
+    vid.focus();
+  }
+
+  // ---- USB kablo ile telefon ----
+  const avcCodec = (au) => {
+    for (let i = 0; i + 4 < au.length; i++) {
+      if (au[i] === 0 && au[i + 1] === 0 && au[i + 2] === 1 && (au[i + 3] & 0x1f) === 7) {
+        return 'avc1.' + [au[i + 4], au[i + 5], au[i + 6]].map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    }
+    return null;
+  };
+
+  function usbVideo(s, packet) {
+    const data = packet.video;
+    if (packet.key) {
+      const codec = avcCodec(data) || s.codec;
+      if (!codec) return;
+      if (!s.decoder || s.decoder.state !== 'configured' || codec !== s.codec) {
+        try { if (s.decoder) s.decoder.close(); } catch { /* kapalı */ }
+        s.codec = codec;
+        s.decoder = new VideoDecoder({
+          output: (frame) => {
+            const c = document.getElementById('vid');
+            if (c) {
+              if (c.width !== frame.displayWidth || c.height !== frame.displayHeight) { c.width = frame.displayWidth; c.height = frame.displayHeight; }
+              c.getContext('2d').drawImage(frame, 0, 0);
+            }
+            frame.close();
+          },
+          error: () => { s.waitKey = true; }
+        });
+        s.decoder.configure({ codec, optimizeForLatency: true });
+      }
+      s.waitKey = false;
+    }
+    if (!s.decoder || s.decoder.state !== 'configured' || s.waitKey) return;
+    s.decoder.decode(new EncodedVideoChunk({ type: packet.key ? 'key' : 'delta', timestamp: Math.round(performance.now() * 1000), data }));
+  }
+
+  function usbView() {
+    const code = h('input', { placeholder: 'Telefondaki 6 haneli USB kodu', maxlength: '6', style: 'max-width:280px' });
+    const err = h('div', { class: 'err' });
+    const go = h('button', { class: 'btn pri', onclick: async () => {
+      err.textContent = 'Bağlanıyor…'; go.disabled = true;
+      const s = newSessionKeep(); s.usb = true; s.peer = 'android';
+      const early = [];
+      window.api.onUsb((m) => {
+        if (S !== s) return;
+        if (m.closed) endSession('Kablo bağlantısı kesildi ya da telefonda paylaşım durdu.');
+        else if (m.video) { if (s.up) usbVideo(s, m); else early.push(m); }
+        else if (m.json && m.json.t === 'error') endSession(m.json.msg);
+        else if (m.json && m.json.t === 'hello') s.control = !!m.json.control;
+      });
+      try {
+        await call(window.api.usbConnect(code.value));
+        if (S !== s) return;
+        s.up = true; remoteView(s);
+        for (const m of early) usbVideo(s, m);
+        if (!s.control) document.getElementById('bar').append(h('span', { class: 'err' }, 'Telefonda erişilebilirlik izni kapalı: yalnızca izleme'));
+      } catch (e) { if (S === s) { s.ended = true; S = null; } err.textContent = e.message; go.disabled = false; }
+    } }, 'Bağlan');
+    root.replaceChildren(h('div', { class: 'wrap' }, head(true), h('div', { class: 'panel' }, h('h2', {}, 'USB kablo ile telefon'),
+      h('p', {}, '1) Telefonda Geliştirici seçenekleri > "USB hata ayıklama"yı aç.'),
+      h('p', {}, '2) Telefonda DeskTunnel > "USB kablo ile PC" > "USB modunu başlat".'),
+      h('p', {}, '3) Kabloyu tak, telefondaki kodu buraya yaz. İnternet gerekmez.'),
+      h('div', { class: 'row' }, code, go), err), NOTE));
   }
 
   // ---- yardımcı arayüz ----
@@ -256,7 +365,8 @@
       msg ? h('div', { class: 'note' }, msg) : null,
       h('div', { class: 'cards' },
         h('div', { class: 'card', onclick: () => hostView() }, h('h2', {}, 'Ekranımı paylaş'), h('p', {}, 'Bu bilgisayarın ekranını başkasına göster, istersen kontrol etmesine izin ver.')),
-        h('div', { class: 'card', onclick: () => viewerView() }, h('h2', {}, 'Başka bilgisayara bağlan'), h('p', {}, 'Paylaşılan bir ekranı gör ve kontrol et.')),
+        h('div', { class: 'card', onclick: () => viewerView() }, h('h2', {}, 'Başka cihaza bağlan'), h('p', {}, 'Paylaşılan bir bilgisayar ya da telefon ekranını gör ve kontrol et.')),
+        h('div', { class: 'card', onclick: () => usbView() }, h('h2', {}, 'USB kablo ile telefon'), h('p', {}, 'Android telefonu kabloyla yönet. İnternet gerekmez.')),
         h('div', { class: 'card', onclick: () => serverView() }, h('h2', {}, 'Sunucu kur'), h('p', {}, 'Bu bilgisayar aracı sunucu olsun. İki taraf buradan tanışıp doğrudan bağlanır. Ücretsiz.'))),
       NOTE));
   }
@@ -267,8 +377,11 @@
     const addr = h('input', { placeholder: 'Sunucu adresi (örn. 192.168.1.20:8765)' });
     const room = h('input', { value: randomRoom() });
     const err = h('div', { class: 'err' });
+    const low = h('input', { type: 'checkbox', style: 'width:auto;margin-right:8px', onchange: (e) => { lowData = e.target.checked; } });
+    low.checked = lowData;
     const start = h('button', { class: 'btn pri', onclick: async () => { err.textContent = ''; try { if (tab === 'code') await hostByCode(box, ctrl.checked); else { if (!/^[A-Za-z0-9-]{4,32}$/.test(room.value)) throw new Error('Oda kodu 4-32 harf/rakam olmalı'); await hostByServer(box, ctrl.checked, addr.value, room.value.trim()); } } catch (e) { err.textContent = e.message; if (S) endSession(); } } }, tab === 'code' ? 'Paylaşımı başlat' : 'Odayı aç');
     box.append(h('div', { class: 'row' }, h('label', { style: 'margin:0;display:flex;align-items:center' }, ctrl, 'Karşı taraf kontrol edebilsin (kapalıysa yalnızca izler)')),
+      h('div', { class: 'row' }, h('label', { style: 'margin:0;display:flex;align-items:center' }, low, 'Az internet modu (daha az veri, daha düşük kalite)')),
       ...(tab === 'server' ? [h('label', {}, 'Sunucu adresi'), addr, h('label', {}, 'Oda kodu'), room] : []),
       h('div', { class: 'row' }, start), err);
     root.replaceChildren(h('div', { class: 'wrap' }, head(true), h('div', { class: 'panel' }, h('h2', {}, 'Ekranımı paylaş'), tabs([['code', 'Kod ile (sunucusuz)'], ['server', 'Sunucu ile']], tab, (k) => hostView(k)), box), NOTE));
