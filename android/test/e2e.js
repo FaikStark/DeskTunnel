@@ -73,7 +73,7 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
     await tap(/^10 haneli kodla paylaş$/);
     const pair = (await find(/^[2-9A-HJ-NP-Z]{10}$/)).text;
     await wait(3000);
-    sh(`am start -n ${PKG}/.ViewerActivity --es code ${pair} --es room ${pair} --es name CI2`);
+    console.log('LOG ' + sh(`am start -n ${PKG}/.ViewerActivity --es code ${pair} --es room ${pair} --es name CI2`));
     await wait(5000);
     sh(`am start -n ${PKG}/.MainActivity`);
     await tap(/^İzin ver$/i);
@@ -130,6 +130,11 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
     phone.close();
     console.log('Emülatör testleri geçti');
   } catch (e) {
+    try {
+      console.log(adb('logcat', '-d', '-s', 'DeskTunnel:I', 'ActivityTaskManager:I').split('\n').filter((l) => /DeskTunnel|desktunnel/.test(l)).slice(-60).join('\n').replace(/^.*?(DeskTunnel|ActivityTaskManager): /gm, 'LOG '));
+      console.log('LOG ekran: ' + dump().map((n) => n.text).filter(Boolean).join(' | '));
+      console.log('LOG odak: ' + focus());
+    } catch (x) { console.log('LOG okunamadı ' + x.message); }
     try { shot('hata'); fs.writeFileSync('e2e-out/logcat.txt', adb('logcat', '-d')); console.log(adb('logcat', '-d', '-s', 'AndroidRuntime:E').slice(-4000)); } catch { /* cihaz yok */ }
     console.error(e);
     process.exit(1);
