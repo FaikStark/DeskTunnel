@@ -75,7 +75,8 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
     await wait(3000);
     console.log('LOG ' + sh(`am start -n ${PKG}/.ViewerActivity --es code ${pair} --es room ${pair} --es name CI2`));
     await wait(5000);
-    sh(`am start -n ${PKG}/.MainActivity`);
+    // Ayrı görev: izleyici arkada çalışmaya devam ederken paylaşan ekranı öne gelir
+    sh(`am start -n ${PKG}/.MainActivity -f 0x18000000`);
     await tap(/^İzin ver$/i);
     await wait(25000);
     const log = adb('logcat', '-d', '-s', 'DeskTunnel:I');
