@@ -1,0 +1,35 @@
+const fs = require('fs');
+const { execFileSync } = require('child_process');
+const Link = require('./src/renderer/link');
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26 });
+const sh = (c) => adb('shell', c);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const PKG = 'dev.faikstark.desktunnel';
+const dump = () => { try { sh('uiautomator dump /sdcard/u.xml'); return [...adb('exec-out', 'cat', '/sdcard/u.xml').matchAll(/<node [^>]*?text="([^"]*)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/g)].map((m) => ({ text: m[1], b: [+m[2], +m[3], +m[4], +m[5]] })); } catch { return []; } };
+const find = async (re) => { for (let i = 0; i < 40; i++) { const d = dump(); const n = d.find((x) => re.test(x.text)); if (n) return n; const w = d.find((x) => x.text === 'Wait'); if (w) sh(`input tap ${(w.b[0] + w.b[2]) >> 1} ${(w.b[1] + w.b[3]) >> 1}`); await wait(1000); } throw new Error('yok ' + re); };
+const tap = async (re) => { const n = await find(re); sh(`input tap ${(n.b[0] + n.b[2]) >> 1} ${(n.b[1] + n.b[3]) >> 1}`); await wait(2000); };
+// Görüntü ve işaretlenecek düğmenin yeri birlikte kaydedilir
+const marks = {};
+const shot = async (name, re) => { if (re) marks[name] = (await find(re)).b; fs.writeFileSync(`out/${name}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 })); fs.writeFileSync('out/marks.json', JSON.stringify(marks)); };
+const start = async () => { sh(`am force-stop ${PKG}`); sh(`am start -W -n ${PKG}/.MainActivity`); await wait(4000); };
+(async () => {
+  fs.mkdirSync('out', { recursive: true });
+  adb('install', '-r', 'DeskTunnel.apk');
+  sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
+  sh(`appops set ${PKG} PROJECT_MEDIA allow`);
+  await start(); await shot('a1', /^Ekranımı paylaş$/);
+  await tap(/^Ekranımı paylaş$/); await shot('a2', /^10 haneli kodla paylaş$/);
+  await tap(/^10 haneli kodla paylaş$/);
+  const code = (await find(/^[2-9A-HJ-NP-Z]{10}$/)).text; await wait(3000);
+  await shot('a3', /^[2-9A-HJ-NP-Z]{10}$/);
+  const link = Link.socket(code, 'viewer');
+  await new Promise((res) => { link.onopen = res; });
+  link.send(JSON.stringify({ t: 'join', name: 'Telefon B' }));
+  await find(/^İzin ver$/i); await shot('a4', /^İzin ver$/i);
+  link.close();
+  await start(); await shot('b1', /^Başka cihaza bağlan$/);
+  await tap(/^Başka cihaza bağlan$/); await tap(/^10 haneli kod$/);
+  sh(`input text ${code}`); await wait(1000); sh('input keyevent 111'); await wait(1500);
+  await shot('b2', /^Kodla bağlan$/);
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });
