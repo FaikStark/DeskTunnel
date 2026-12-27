@@ -65,8 +65,10 @@ final class Link implements Signal {
                 c.setReadTimeout(8000);
                 c.setDoOutput(true);
                 c.setRequestMethod("POST");
+                byte[] body = seal.seal(m.toString()).getBytes(StandardCharsets.US_ASCII);
+                Rtc.log((host ? "A" : "B") + " gönderiyor " + m.optString("t") + " " + body.length + " bayt");
                 try (OutputStream o = c.getOutputStream()) {
-                    o.write(seal.seal(m.toString()).getBytes(StandardCharsets.US_ASCII));
+                    o.write(body);
                 }
                 if (c.getResponseCode() >= 300) throw new java.io.IOException("HTTP " + c.getResponseCode());
                 c.disconnect();
@@ -84,7 +86,9 @@ final class Link implements Signal {
                 return;
             }
             if (!e.optString("event").equals("message")) return;
+            if (e.has("attachment")) Rtc.log((host ? "A" : "B") + " mesaj ek dosyaya çevrilmiş!");
             JSONObject m = new JSONObject(seal.open(e.getString("message")));
+            Rtc.log((host ? "A" : "B") + " aldı " + m.optString("t"));
             String t = m.optString("t"), from = m.optString("from");
             if (host) {
                 if (t.equals("peer")) {
@@ -107,8 +111,9 @@ final class Link implements Signal {
                 answered = true;
                 if (!t.equals("seen")) emit(m);
             }
-        } catch (Exception ignored) {
+        } catch (Exception x) {
             // başkasının ya da bozuk mesaj
+            Rtc.log((host ? "A" : "B") + " mesaj okunamadı: " + x + " " + text.length());
         }
     }
 

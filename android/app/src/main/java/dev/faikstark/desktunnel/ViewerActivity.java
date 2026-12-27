@@ -347,6 +347,7 @@ public class ViewerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Rtc.log("izleyici kapandı");
         if (ws != null) ws.close();
         ws = null;
         if (remote != null && video != null) remote.removeSink(video);

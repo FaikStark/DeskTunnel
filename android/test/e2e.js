@@ -81,7 +81,7 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
     await wait(25000);
     const log = adb('logcat', '-d', '-s', 'DeskTunnel:I');
     fs.writeFileSync('e2e-out/baglanti.txt', log);
-    console.log(log.replace(/^.*DeskTunnel: /gm, 'LOG '));
+    console.log(log.replace(/^.*DeskTunnel: /gm, 'LOG ').split('\n').filter((l) => !/aday/.test(l)).join('\n'));
     shot('2b-telefondan-telefona');
     assert(/ICE CONNECTED/.test(log), 'telefondan telefona bağlanamadı');
     console.log('TAMAM telefondan telefona bağlantı');
@@ -132,7 +132,7 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
     console.log('Emülatör testleri geçti');
   } catch (e) {
     try {
-      console.log(adb('logcat', '-d', '-s', 'DeskTunnel:I', 'ActivityTaskManager:I').split('\n').filter((l) => /DeskTunnel|desktunnel/.test(l)).slice(-60).join('\n').replace(/^.*?(DeskTunnel|ActivityTaskManager): /gm, 'LOG '));
+      console.log(adb('logcat', '-d', '-s', 'DeskTunnel:I', 'ActivityTaskManager:I').split('\n').filter((l) => /DeskTunnel|AndroidRuntime/.test(l) && !/aday/.test(l)).slice(-60).join('\n').replace(/^.*?(DeskTunnel|ActivityTaskManager): /gm, 'LOG '));
       console.log('LOG ekran: ' + dump().map((n) => n.text).filter(Boolean).join(' | '));
       console.log('LOG odak: ' + focus());
     } catch (x) { console.log('LOG okunamadı ' + x.message); }
