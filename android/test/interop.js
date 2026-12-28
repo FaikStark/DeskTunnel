@@ -9,7 +9,7 @@ const { Parser } = require('../../src/usbproto');
 
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'dt-java-'));
 const src = path.join(__dirname, '..', 'app', 'src', 'main', 'java', 'dev', 'faikstark', 'desktunnel');
-execFileSync('javac', ['-d', out, path.join(src, 'Seal.java'), path.join(src, 'Signal.java'), path.join(src, 'WsClient.java'), path.join(src, 'Frames.java'), path.join(__dirname, 'dev', 'faikstark', 'desktunnel', 'InteropMain.java')]);
+execFileSync('javac', ['-d', out, path.join(src, 'Seal.java'), path.join(src, 'Signal.java'), path.join(src, 'WsServer.java'), path.join(src, 'WsClient.java'), path.join(src, 'Frames.java'), path.join(__dirname, 'dev', 'faikstark', 'desktunnel', 'InteropMain.java')]);
 const java = (...a) => execFileSync('java', ['-Dstdout.encoding=UTF-8', '-cp', out, 'dev.faikstark.desktunnel.InteropMain', ...a], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C.UTF-8' } }).trim();
 
 (async () => {
@@ -42,6 +42,19 @@ const java = (...a) => execFileSync('java', ['-Dstdout.encoding=UTF-8', '-cp', o
   await new Promise((r) => recv2.on('exit', r));
   assert(got2.includes(long), 'parçalı mesaj birleşmedi: ' + got2.length);
   ntfy.close();
+
+  // telefonun kendi sunucusu: tarayıcı istemcisiyle küçük ve büyük mesaj
+  const phone = spawn('java', ['-cp', out, 'dev.faikstark.desktunnel.InteropMain', 'serve']);
+  const phonePort = await new Promise((r) => phone.stdout.once('data', (d) => r(String(d).trim())));
+  const echo = new WebSocket('ws://127.0.0.1:' + phonePort);
+  await new Promise((r) => { echo.onopen = r; });
+  for (const n of [5, 300, 70000]) {
+    const back = new Promise((r) => { echo.onmessage = (e) => r(e.data); });
+    echo.send('x'.repeat(n));
+    assert.strictEqual((await back).length, n);
+  }
+  echo.close();
+  await new Promise((r) => phone.on('exit', r));
 
   const srv = createServer(); const port = await srv.listen(0, '127.0.0.1');
   const child = spawn('java', ['-Dstdout.encoding=UTF-8', '-cp', out, 'dev.faikstark.desktunnel.InteropMain', 'ws', '127.0.0.1:' + port]);

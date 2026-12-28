@@ -8,7 +8,7 @@
 
 ---
 
-## İndir (0.3.0)
+## İndir (0.4.0)
 
 | Cihaz | İndir |
 |---|---|
@@ -53,7 +53,8 @@ Ekran görüntüsü ve kontrol, iki bilgisayar arasında WebRTC ile **şifreli v
 ### Bağlanma yöntemleri (ikisi de ücretsiz)
 
 1. **10 haneli kod ile.** Paylaşan cihaz bir kod gösterir, bağlanan yazar, paylaşan **İzin ver** der. İnternet gerekir: iki taraf ücretsiz [ntfy.sh](https://ntfy.sh) servisi üzerinden tanışır. Mesajlar koddan türetilen anahtarla şifrelenir; ekran görüntüsü bu servisten geçmez.
-2. **Kendi sunucunla.** Sunucu modunu çalıştıran bilgisayarın adresi ve oda kodu kullanılır. Aynı ağda internetsiz çalışır.
+2. **Telefon sunucu.** Kontrol edilecek telefonda **Bu telefonu sunucu yap** de; ekrandaki adresi ve oda kodunu diğer cihaza yaz. Aynı Wi-Fi'da internet gerekmez.
+3. **PC sunucusu.** Sunucu modunu çalıştıran bilgisayarın adresi ve oda kodu kullanılır. Aynı ağda internetsiz çalışır.
 
 > **Sınırlar:** Doğrudan bağlantı her ağda kurulamaz (bazı okul, şirket ve mobil veri ağları engeller). Bu durumda sunucu yöntemini ya da bir VPN kullan. Farklı şehirden sunucuya bağlanmak için sunucu bilgisayarın modeminde port yönlendirme gerekebilir.
 

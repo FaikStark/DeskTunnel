@@ -90,6 +90,26 @@ const focus = () => sh('dumpsys window | grep mCurrentFocus || true').trim();
     assert(/görüntü geldi/.test(log), 'bağlandı ama görüntü çizilmedi');
     console.log('TAMAM telefondan telefona bağlantı');
 
+    // 1c) Telefon sunucu: paylaşan telefon sunucu olur, izleyici adres ve oda koduyla bağlanır
+    adb('logcat', '-c');
+    await start();
+    await tap(/^Ekranımı paylaş$/);
+    await tap(/^Bu telefonu sunucu yap$/);
+    const room = (await find(/^\d{6}$/)).text;
+    shot('2c-telefon-sunucu');
+    console.log('LOG ' + dump().map((n) => n.text).filter(Boolean).join(' | '));
+    sh(`am start -n ${PKG}/.ViewerActivity --es addr 127.0.0.1:8765 --es room ${room} --es name CI3`);
+    await wait(4000);
+    sh(`am start -n ${PKG}/.MainActivity -f 0x18000000`);
+    await tap(/^İzin ver$/i);
+    await wait(12000);
+    sh('input keyevent KEYCODE_APP_SWITCH'); await wait(1500);
+    sh('input keyevent KEYCODE_APP_SWITCH'); await wait(12000);
+    const log2 = adb('logcat', '-d', '-s', 'DeskTunnel:I');
+    console.log(log2.replace(/^.*DeskTunnel: /gm, 'LOG '));
+    assert(/ICE CONNECTED/.test(log2) && /görüntü geldi/.test(log2), 'telefon sunucu ile bağlanamadı');
+    console.log('TAMAM telefon sunucu ile bağlantı');
+
     // 2) USB modu
     // force-stop erişilebilirlik iznini sildiği için izin uygulama açıldıktan sonra verilir
     await start();

@@ -106,7 +106,9 @@ public class MainActivity extends Activity {
         CheckBox control = Ui.add(l, Ui.check(this, "Karşı taraf kontrol edebilsin", true));
         CheckBox low = Ui.add(l, Ui.check(this, "Az internet modu (daha az veri, daha düşük kalite)", false));
         Ui.add(l, Ui.button(this, "10 haneli kodla paylaş", true, () -> request("code", control.isChecked(), low.isChecked(), "", "")));
-        Ui.add(l, Ui.text(this, "ya da sunucu ile:", 13, Ui.MUTED));
+        Ui.add(l, Ui.text(this, "Aynı Wi-Fi'daysanız (internet gerekmez):", 13, Ui.MUTED));
+        Ui.add(l, Ui.button(this, "Bu telefonu sunucu yap", true, () -> request("phone", control.isChecked(), low.isChecked(), "", "")));
+        Ui.add(l, Ui.text(this, "ya da PC sunucusu ile:", 13, Ui.MUTED));
         EditText addr = Ui.add(l, Ui.field(this, "Sunucu adresi (örn. 192.168.1.20:8765)", 1));
         EditText room = Ui.add(l, Ui.field(this, "Oda kodu", 1));
         room.setText(String.valueOf(100000 + new SecureRandom().nextInt(900000)));
@@ -165,6 +167,14 @@ public class MainActivity extends Activity {
         Ui.add(l, Ui.text(this, s.status, 15, Ui.OK));
         if (s.mode.equals("usb") && s.code != null) {
             Ui.add(l, Ui.text(this, "USB kodu: " + s.code, 30, Ui.TEXT));
+        } else if (s.mode.equals("phone")) {
+            java.util.List<String> ips = WsServer.addresses();
+            Ui.add(l, Ui.text(this, "Diğer telefonda \"Başka cihaza bağlan\" bölümünde sunucu ile bağlan:", 14, Ui.TEXT));
+            Ui.add(l, Ui.text(this, "Sunucu adresi", 13, Ui.MUTED));
+            if (ips.isEmpty()) Ui.add(l, Ui.text(this, "Ağ adresi yok: Wi-Fi'a bağlan, sonra paylaşımı yeniden başlat", 15, Ui.WARN));
+            for (String ip : ips) Ui.add(l, Ui.text(this, ip, 28, Ui.TEXT));
+            Ui.add(l, Ui.text(this, "Oda kodu", 13, Ui.MUTED));
+            Ui.add(l, Ui.text(this, s.room, 36, Ui.TEXT)).setLetterSpacing(0.15f);
         } else if (s.mode.equals("server")) {
             Ui.add(l, Ui.text(this, "Oda kodu: " + s.room, 30, Ui.TEXT));
         } else if (s.code != null && !s.status.startsWith("Bağlantı etkin")) {
@@ -205,7 +215,7 @@ public class MainActivity extends Activity {
                 Ui.toast(this, e.getMessage());
             }
         }));
-        Ui.add(l, Ui.text(this, "ya da sunucu ile:", 13, Ui.MUTED));
+        Ui.add(l, Ui.text(this, "ya da sunucu ile (telefon veya PC sunucusu):", 13, Ui.MUTED));
         EditText addr = Ui.add(l, Ui.field(this, "Sunucu adresi (örn. 192.168.1.20:8765)", 1));
         EditText room = Ui.add(l, Ui.field(this, "Oda kodu", 1));
         EditText name = Ui.add(l, Ui.field(this, "Adın", 1));

@@ -106,6 +106,7 @@ public class ShareService extends Service {
             screen = new Screen(this, p);
             if ("usb".equals(state.mode)) startUsb();
             else if ("server".equals(state.mode)) startServer(i.getStringExtra("addr"));
+            else if ("phone".equals(state.mode)) startPhone();
             else startCode();
         } catch (Exception e) {
             finish("Paylaşım başlatılamadı: " + e.getMessage());
@@ -223,6 +224,12 @@ public class ShareService extends Service {
         state.code = Seal.newCode();
         state.status = "Hazırlanıyor…";
         ws = new Link(state.code, true, listener());
+    }
+
+    private void startPhone() throws java.io.IOException {
+        startCapture();
+        state.room = String.valueOf(100000 + new java.security.SecureRandom().nextInt(900000));
+        ws = new PhoneServer(state.room, listener());
     }
 
     private void startServer(String addr) {
